@@ -297,6 +297,10 @@ final class SeatLayerHttpClient {
         return performRequest("DELETE", path, query, null, false, null);
     }
 
+    Map<String, Object> deleteWithBody(String path, Map<String, Object> body) {
+        return performRequest("DELETE", path, null, body, false, null);
+    }
+
     /**
      * Retry only what is safe to retry. 429 and 5xx are transient by definition; a 4xx
      * is the API saying the request itself is wrong, and retrying it only burns

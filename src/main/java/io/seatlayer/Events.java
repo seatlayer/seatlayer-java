@@ -153,6 +153,64 @@ public final class Events {
         return http.post("/v1/events/" + encode(eventKey) + "/archive");
     }
 
+    /**
+     * Restores an archived event.
+     *
+     * <p>Buyer sales stay paused until you open them again.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> unarchive(String eventKey) {
+        return http.post("/v1/events/" + encode(eventKey) + "/unarchive");
+    }
+
+    /**
+     * Ends an event: no more sales anywhere, the box office included.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> end(String eventKey) {
+        return http.post("/v1/events/" + encode(eventKey) + "/end");
+    }
+
+    /**
+     * Copies an event and its settings, and optionally its blocked seats and channels.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> copy(String eventKey) {
+        return copy(eventKey, null, null);
+    }
+
+    /**
+     * Copies an event and its settings, and optionally its blocked seats and channels.
+     *
+     * <p>Times are epoch milliseconds. Pass {@code null} for {@code startsAt} to leave the copy
+     * without a start. {@code Map.of} takes no null values; use a {@code HashMap} for them.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param eventKey the event key
+     * @param params the request body: any of {@code name}, {@code slug}, {@code startsAt},
+     *     {@code copyBlocks} and {@code copyChannels}; or {@code null}
+     * @param idempotencyKey a stable key, or {@code null} to generate one
+     * @return the decoded response
+     */
+    public Map<String, Object> copy(
+            String eventKey, Map<String, Object> params, String idempotencyKey) {
+        return http.postWithHeaderReplay(
+                "/v1/events/" + encode(eventKey) + "/duplicate", params, idempotencyKey);
+    }
+
     public Map<String, Object> retrieveHoldTtl(String eventKey) {
         return http.get("/v1/events/" + encode(eventKey) + "/hold-ttl");
     }
@@ -402,5 +460,186 @@ public final class Events {
      */
     public void deleteEventDiscountCode(String eventKey, String codeId) {
         http.delete("/v1/events/" + encode(eventKey) + "/discount-codes/" + encode(codeId));
+    }
+
+    /**
+     * Reads the event's ticket-type prices and their revision.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> retrieveEventPricing(String eventKey) {
+        return http.get("/v1/events/" + encode(eventKey) + "/pricing");
+    }
+
+    /**
+     * Replaces the event's ticket-type prices.
+     *
+     * <p>Send every category once. The expected revision stops two writers overwriting each other.
+     *
+     * <p>Each of {@code categories} takes {@code key}, and optionally {@code price} and
+     * {@code tiers}.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param params the request body: {@code expectedRevision} and {@code categories}
+     * @return the decoded response
+     */
+    public Map<String, Object> updateEventPricing(String eventKey, Map<String, Object> params) {
+        return http.put("/v1/events/" + encode(eventKey) + "/pricing", params);
+    }
+
+    /**
+     * Lists the seats that have their own price.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeatPrices(String eventKey) {
+        return http.get("/v1/events/" + encode(eventKey) + "/seat-prices");
+    }
+
+    /**
+     * Sets or clears the price of single seats.
+     *
+     * <p>Send only the seats that change. Clears apply before sets.
+     *
+     * <p>Each of {@code set} takes {@code labels}, and optionally {@code price} and {@code tiers}.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param params the request body: {@code expectedRevision}, and optionally {@code set} and
+     *     {@code clear}
+     * @return the decoded response
+     */
+    public Map<String, Object> updateSeatPrices(String eventKey, Map<String, Object> params) {
+        return http.patch("/v1/events/" + encode(eventKey) + "/seat-prices", params);
+    }
+
+    /**
+     * Clears every seat's own price.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param expectedRevision revision from the latest price read
+     * @return the decoded response
+     */
+    public Map<String, Object> deleteSeatPrices(String eventKey, int expectedRevision) {
+        return http.deleteWithBody(
+                "/v1/events/" + encode(eventKey) + "/seat-prices",
+                body("expectedRevision", expectedRevision));
+    }
+
+    /**
+     * Lists the event's group discounts.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> listEventGroupDiscounts(String eventKey) {
+        return http.get("/v1/events/" + encode(eventKey) + "/group-discounts");
+    }
+
+    /**
+     * Replaces the event's group discounts.
+     *
+     * <p>A discount left out is gone; orders that used it stay as they are.
+     *
+     * <p>Each of {@code groupDiscounts} takes {@code minTickets} and {@code kind}, and optionally
+     * {@code id}, {@code percent}, {@code amountMinor}, {@code ticketTypes}, {@code startsAt} and
+     * {@code endsAt}.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param groupDiscounts every group discount of the event: up to 10
+     * @return the decoded response
+     */
+    public Map<String, Object> replaceEventGroupDiscounts(
+            String eventKey, List<Map<String, Object>> groupDiscounts) {
+        return http.put(
+                "/v1/events/" + encode(eventKey) + "/group-discounts",
+                body("groupDiscounts", groupDiscounts));
+    }
+
+    /**
+     * Reads the event's group booking settings.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> retrieveEventGroupBookings(String eventKey) {
+        return http.get("/v1/events/" + encode(eventKey) + "/group-bookings");
+    }
+
+    /**
+     * Changes the event's group booking settings.
+     *
+     * <p>A setting left out stays as it is. Pass {@code null} for {@code firstPaymentPercent} when
+     * a group pays for every seat at once. {@code Map.of} takes no null values; use a
+     * {@code HashMap} for them.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param params the request body: any of {@code enabled}, {@code minSeats}, {@code maxSeats},
+     *     {@code firstPaymentPercent}, {@code payByDays} and {@code maxUnpaidSeats}
+     * @return the decoded response
+     */
+    public Map<String, Object> updateEventGroupBookings(
+            String eventKey, Map<String, Object> params) {
+        return http.put("/v1/events/" + encode(eventKey) + "/group-bookings", params);
+    }
+
+    /**
+     * Lists the event's groups with what is paid and still to pay.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> listEventGroups(String eventKey) {
+        return http.get("/v1/events/" + encode(eventKey) + "/group-bookings/groups");
+    }
+
+    /**
+     * Emails a group's leader a new link and ends the old one.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param groupId the group id
+     * @return the decoded response
+     */
+    public Map<String, Object> sendGroupLeaderLink(String eventKey, String groupId) {
+        return http.post(
+                "/v1/events/" + encode(eventKey) + "/group-bookings/groups/" + encode(groupId)
+                        + "/new-link");
+    }
+
+    /**
+     * Lists the tickets let in at the door, newest first.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> listEventCheckIns(String eventKey) {
+        return listEventCheckIns(eventKey, null, null);
+    }
+
+    /**
+     * Lists the tickets let in at the door, newest first.
+     *
+     * @param eventKey the event key
+     * @param cursor the {@code nextCursor} of the page before, or {@code null}
+     * @param limit page size. Defaults to 25 and is capped at 100, or {@code null}
+     * @return the decoded response
+     */
+    public Map<String, Object> listEventCheckIns(String eventKey, String cursor, Integer limit) {
+        return http.get(
+                "/v1/events/" + encode(eventKey) + "/check-ins",
+                body("cursor", cursor, "limit", limit));
     }
 }

@@ -270,6 +270,24 @@ public final class Inventory {
         return http.post(path(eventKey, "/unblock-all"));
     }
 
+    /**
+     * Picks the best free objects and blocks them until a set time.
+     *
+     * <p>Times are epoch milliseconds. Send the same {@code blockRef} with the labels to book these
+     * seats later.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param params the request body: {@code qty}, {@code releaseAt} and {@code blockRef}, and
+     *     optionally {@code categoryKey}, {@code zoneId}, {@code nearLabels}, {@code preferAisle},
+     *     {@code channelIds}, {@code ignoreChannelRestrictions} and {@code reason}
+     * @return the decoded response
+     */
+    public Map<String, Object> blockBestAvailable(String eventKey, Map<String, Object> params) {
+        return http.post(path(eventKey, "/best-available-block"), params);
+    }
+
     public Map<String, Object> retrieveAvailability(String eventKey) {
         return http.get(path(eventKey, "/availability"));
     }
@@ -289,6 +307,95 @@ public final class Inventory {
     /** Retrieves a booking lifecycle by its stable reference. */
     public Map<String, Object> retrieveBooking(String eventKey, String bookingRef) {
         return http.get(path(eventKey, "/bookings/" + encode(bookingRef(bookingRef))));
+    }
+
+    /**
+     * Puts booked objects up for resale.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param params the request body: {@code objects}, and optionally {@code listingId}
+     * @return the decoded response
+     */
+    public Map<String, Object> putUpForResale(String eventKey, Map<String, Object> params) {
+        return http.put(path(eventKey, "/actions/put-up-for-resale"), params);
+    }
+
+    /**
+     * Takes objects off the resale market.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param objects object labels: 1 to 500
+     * @return the decoded response
+     */
+    public Map<String, Object> removeFromResale(String eventKey, List<String> objects) {
+        return http.put(path(eventKey, "/actions/remove-from-resale"), body("objects", objects));
+    }
+
+    /**
+     * Lists the objects on the resale market now.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> listResaleListings(String eventKey) {
+        return http.get(path(eventKey, "/resale-listings"));
+    }
+
+    /**
+     * Counts the resale market, and the seats resold since a time.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> retrieveResaleSummary(String eventKey) {
+        return retrieveResaleSummary(eventKey, null);
+    }
+
+    /**
+     * Counts the resale market, and the seats resold since a time.
+     *
+     * <p>Times are epoch milliseconds.
+     *
+     * @param eventKey the event key
+     * @param since count seats resold at or after this time, in epoch milliseconds. Defaults to the
+     *     last 24 hours, or {@code null}
+     * @return the decoded response
+     */
+    public Map<String, Object> retrieveResaleSummary(String eventKey, Long since) {
+        return http.get(path(eventKey, "/resale-summary"), body("since", since));
+    }
+
+    /**
+     * Lists booking and cancellation activity after a checkpoint, oldest first.
+     *
+     * <p>Keep the {@code checkpoint} of one answer and send it as {@code after} the next time to
+     * read only what is new.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> listBookingChanges(String eventKey) {
+        return listBookingChanges(eventKey, null, null);
+    }
+
+    /**
+     * Lists booking and cancellation activity after a checkpoint, oldest first.
+     *
+     * <p>Keep the {@code checkpoint} of one answer and send it as {@code after} the next time to
+     * read only what is new.
+     *
+     * @param eventKey the event key
+     * @param after the {@code checkpoint} or {@code nextAfter} of an earlier answer, or
+     *     {@code null}
+     * @param limit page size, capped at 200, or {@code null}
+     * @return the decoded response
+     */
+    public Map<String, Object> listBookingChanges(String eventKey, Long after, Integer limit) {
+        return http.get(path(eventKey, "/booking-changes"), body("after", after, "limit", limit));
     }
 
     private static String bookingRef(String value) {
