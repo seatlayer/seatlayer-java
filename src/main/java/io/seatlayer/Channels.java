@@ -65,6 +65,26 @@ public final class Channels {
                         "reason", reason));
     }
 
+    /**
+     * Changes a channel's name, access, prices or closing time.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param channelId the channel id
+     * @param params any of {@code name}, {@code accessIntent}, {@code acknowledgeLiveAccess},
+     *     {@code reason}, {@code priceOverrides} (replaces the channel's own prices, up to 500, each
+     *     {@code categoryKey}, {@code tierId} or {@code null}, and {@code price}; an empty list
+     *     removes them all; it needs {@code expectedPricingVersion}, the {@code pricingVersion} you
+     *     last read) and {@code salesEndAt} (closes the channel at this time; {@code null}, in a map
+     *     that allows null values, removes it)
+     * @return the decoded response
+     */
+    public Map<String, Object> update(
+            String eventKey, String channelId, Map<String, Object> params) {
+        return http.patch(path(eventKey, "/" + encode(channelId)), params);
+    }
+
     public Map<String, Object> updateAssignments(
             String eventKey,
             List<String> labels,

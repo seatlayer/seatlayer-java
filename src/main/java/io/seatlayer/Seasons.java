@@ -84,7 +84,13 @@ public final class Seasons {
                         "cursor", cursor));
     }
 
-    /** Read-only compatibility preflight. */
+    /**
+     * Read-only compatibility preflight.
+     *
+     * @param selection {@code eventKeys} or {@code sourcePerformanceGroupKeys}, and optionally
+     *     {@code workspaceId} (the workspace to check in; left out, the dates' own)
+     * @return the decoded response
+     */
     public Map<String, Object> validateSeason(Map<String, Object> selection) {
         return http.post("/v1/seasons/validate", selection);
     }
@@ -104,6 +110,7 @@ public final class Seasons {
      *
      * @param params the request body: {@code name}, {@code eventKeys} or
      *     {@code sourcePerformanceGroupKeys}, and optionally {@code edition}, {@code mode},
+     *     {@code workspaceId} (the workspace the Season is made in; left out, the dates' own),
      *     {@code singleTickets} ({@code true}: each date also sells its own single tickets once
      *     the Season is on sale; the default {@code false} is Season only) and
      *     {@code inventoryMode} ({@code block} turns season seats on for this Season; the default
@@ -138,7 +145,9 @@ public final class Seasons {
      *     {@code audience} ({@code embed_only} or {@code public}; an ended
      *     Season cannot become public, {@code 409 sales_ended}), {@code singleTickets} (turned
      *     on while the Season is on sale, each upcoming date's own sales open through its
-     *     readiness checks; turned off, they stop), and {@code inventoryMode} ({@code block}
+     *     readiness checks; turned off, they stop), {@code singleTicketsAt} (turns
+     *     {@code singleTickets} on by itself at this time, ISO 8601 with an offset; {@code null}
+     *     cancels it), and {@code inventoryMode} ({@code block}
      *     turns season seats on for this Season; {@code per_hold} turns them off again, refused
      *     with {@code 409 season_block_exists} once seats are set aside; it does not change the
      *     Season's {@code revision}; refused with {@code 409 season_block_packages} (more than one
@@ -234,7 +243,17 @@ public final class Seasons {
                 path(seasonKey, "/duplicate-to-live"), params, idempotencyKey);
     }
 
-    /** Reveal one origin-bound browser bearer; this operation remains single-attempt. */
+    /**
+     * Reveal one origin-bound browser bearer; this operation remains single-attempt.
+     *
+     * @param seasonKey the Season key
+     * @param params the request body: {@code allowedOrigin} and {@code includePublic}, and
+     *     optionally {@code expiresInSeconds}, {@code maxQuantity}, {@code buyerRef},
+     *     {@code planActivationId} (picks the package when more than one is published),
+     *     {@code purpose} ({@code sale}, the default, or {@code rehearsal} to try the sale before it
+     *     opens), and {@code buyerEmail} and {@code buyerName} (prefill SeatLayer checkout)
+     * @return the decoded response
+     */
     public Map<String, Object> createSeasonBuyerAccessSession(
             String seasonKey, Map<String, Object> params) {
         return http.post(path(seasonKey, "/buyer-access-sessions"), params);
@@ -449,6 +468,18 @@ public final class Seasons {
     }
 
     /**
+     * Lists one package's dates in order.
+     *
+     * @param seasonKey the Season key
+     * @param planActivationId the published package, needed when the Season has more than one
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonOccurrences(String seasonKey, String planActivationId) {
+        return http.get(
+                path(seasonKey, "/occurrences"), body("planActivationId", planActivationId));
+    }
+
+    /**
      * Amends one date of a published Season.
      *
      * <p>A {@code cancel} also voids every live ticket for the date as a {@code date_cancel_void}
@@ -468,7 +499,10 @@ public final class Seasons {
      *     optional {@code startsAt}, {@code name}, {@code planActivationId}, and, with
      *     {@code cancel} only, {@code refund} ({@code none} or {@code per_date}, each order's
      *     share of the date; a whole-order refund is the order refund) and {@code reason}; a
-     *     refunding cancel answers with its {@code refundJob}
+     *     refunding cancel answers with its {@code refundJob}. {@code eventKeys} names the Events the
+     *     amendment applies to. {@code notifyCustomers} emails everyone with a ticket for the date
+     *     about a {@code cancel}, a {@code postpone} or a new time: off by default, except for the
+     *     new time of a date whose {@code postpone} was emailed; {@code false} turns that off too
      * @param idempotencyKey a stable key, or {@code null} to generate one
      * @return the decoded response
      */
@@ -500,8 +534,22 @@ public final class Seasons {
                 body("bookingRef", bookingRef, "holderRef", holderRef));
     }
 
+    /** Lists a Season's newest 100 webhook events. */
     public Map<String, Object> listSeasonOutbox(String seasonKey) {
         return http.get(path(seasonKey, "/outbox"));
+    }
+
+    /**
+     * Lists a Season's webhook events by state, newest first.
+     *
+     * @param seasonKey the Season key
+     * @param state {@code undelivered} for every event not delivered yet, 50 a page, or {@code null}
+     *     for the newest 100 of any kind
+     * @param cursor the {@code nextCursor} of the page before, or {@code null}
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonOutbox(String seasonKey, String state, String cursor) {
+        return http.get(path(seasonKey, "/outbox"), body("state", state, "cursor", cursor));
     }
 
     public Map<String, Object> replaySeasonOutbox(String seasonKey, String occurrenceId) {
@@ -531,7 +579,8 @@ public final class Seasons {
      *
      * @param seasonKey the Season key
      * @param params the request body: {@code sourceSeasonId} and {@code successorPlanActivationId},
-     *     and optionally {@code dryRun}
+     *     and optionally {@code dryRun} and {@code packageMap} (which new package each old one renews
+     *     into, by plan activation id, when the Season sells more than one)
      * @param idempotencyKey a stable key, or {@code null} to generate one
      * @return the decoded response: the {@code import}, or the {@code job}
      */
@@ -558,7 +607,10 @@ public final class Seasons {
      *
      * @param seasonKey the Season key
      * @param params the request body: {@code titlePattern}, {@code timezone} and {@code repeat},
-     *     plus any optional fields
+     *     and optionally {@code firstStartsAt}, {@code count}, {@code dates}, {@code venue},
+     *     {@code durationMinutes}, {@code region}, {@code attachToPlanKeys} and, with it on a
+     *     published Season, {@code notifyCustomers} (emails each holder who gets a ticket for the new
+     *     dates; off by default)
      * @param idempotencyKey a stable key, or {@code null} to generate one
      * @return the decoded response
      */
@@ -719,7 +771,8 @@ public final class Seasons {
      *
      * @param seasonKey the Season key
      * @param planKey the package (Plan) key
-     * @param params the request body: {@code eventKey}
+     * @param params the request body: {@code eventKey}, and optionally {@code notifyCustomers}
+     *     (emails each holder who gets a ticket for the date; off by default)
      * @param idempotencyKey a stable key, or {@code null} to generate one
      * @return the decoded response
      */
@@ -742,9 +795,32 @@ public final class Seasons {
      */
     public Map<String, Object> deleteSeasonPlanPerformance(
             String seasonKey, String planKey, String eventKey, String idempotencyKey) {
+        return deleteSeasonPlanPerformance(seasonKey, planKey, eventKey, null, idempotencyKey);
+    }
+
+    /**
+     * Removes a performance from a published package, and may tell its holders.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param seasonKey the Season key
+     * @param planKey the package (Plan) key
+     * @param eventKey the performance's Event key
+     * @param notifyCustomers whether to email each holder whose ticket for the date stops working,
+     *     or {@code null} for the default, off
+     * @param idempotencyKey a stable key, or {@code null} to generate one
+     * @return the decoded response
+     */
+    public Map<String, Object> deleteSeasonPlanPerformance(
+            String seasonKey,
+            String planKey,
+            String eventKey,
+            Boolean notifyCustomers,
+            String idempotencyKey) {
         return http.mutationWithHeaderReplay(
                 "DELETE",
                 path(seasonKey, "/plans/" + encode(planKey) + "/performances/" + encode(eventKey)),
+                body("notifyCustomers", notifyCustomers),
                 null,
                 idempotencyKey);
     }

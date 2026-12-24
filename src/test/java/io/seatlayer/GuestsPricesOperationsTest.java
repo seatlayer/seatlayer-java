@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** The calls added in 0.11.0: each sends exactly the request its contract describes. */
+/** The calls and options added in 0.11.0: each sends exactly the request its contract describes. */
 final class GuestsPricesOperationsTest {
 
     private static final String BASE = "https://api.seatlayer.io";
@@ -443,8 +443,169 @@ final class GuestsPricesOperationsTest {
                         null));
     }
 
+    /** The options added to existing calls. */
+    static Stream<Case> addedOptions() {
+        return Stream.of(
+                new Case("createEvent",
+                        (sdk, body) -> sdk.events().create(body, "event-1"),
+                        "POST /v1/events",
+                        "{\"chartId\":\"c_1\",\"salesCloseAt\":\"2027-03-01T18:00:00+01:00\","
+                                + "\"autoEndAt\":1798848000000,\"whoCanBook\":\"guests\",\"bookingMode\":\"free\","
+                                + "\"buyerCheckout\":\"seatlayer\"}",
+                        "event-1"),
+                new Case("replaceEventBookingFee",
+                        (sdk, body) -> sdk.events().replaceEventBookingFee("ev_1", body),
+                        "PUT /v1/events/ev_1/booking-fee",
+                        "{\"bookingFeeMinor\":100,\"bookingFeeRule\":{\"percentBp\":500,\"lowestMinor\":150,"
+                                + "\"types\":[{\"categoryKey\":\"stalls\",\"tierId\":\"child\",\"fixedMinor\":0,"
+                                + "\"percentBp\":0}]}}",
+                        null),
+                new Case("createEventDiscountCode",
+                        (sdk, body) -> sdk.events().createEventDiscountCode("ev_1", body),
+                        "POST /v1/events/ev_1/discount-codes",
+                        "{\"code\":\"EARLY\",\"kind\":\"percent\",\"percent\":10,"
+                                + "\"ticketTypes\":[{\"categoryKey\":\"stalls\",\"tierId\":\"adult\"}],\"minTickets\":4,"
+                                + "\"oncePerCustomer\":true}",
+                        null),
+                new Case("updateEventDiscountCode",
+                        (sdk, body) -> sdk.events().updateEventDiscountCode("ev_1", "code_1", body),
+                        "PATCH /v1/events/ev_1/discount-codes/code_1",
+                        "{\"ticketTypes\":null,\"minTickets\":null,\"oncePerCustomer\":false}",
+                        null),
+                new Case("holdBestAvailable",
+                        (sdk, body) -> sdk.inventory().holdBestAvailable("ev_1", body, null),
+                        "POST /v1/events/ev_1/best-available",
+                        "{\"qty\":2,\"nearLabels\":[\"A-1\"],\"preferAisle\":true}",
+                        null),
+                new Case("bookBestAvailable",
+                        (sdk, body) -> sdk.inventory().bookBestAvailable("ev_1", body, null),
+                        "POST /v1/events/ev_1/best-available-book",
+                        "{\"qty\":2,\"bookingRef\":\"order-1\",\"nearLabels\":[\"A-1\"],\"preferAisle\":true}",
+                        null),
+                new Case("bookObjects",
+                        (sdk, body) -> sdk.inventory().book("ev_1", body),
+                        "POST /v1/events/ev_1/book",
+                        "{\"labels\":[\"A-1\",\"A-2\"],\"bookingRef\":\"order-1\",\"blockRef\":\"offer-1\"}",
+                        null),
+                new Case("blockObjects",
+                        (sdk, body) -> sdk.inventory().block("ev_1", List.of("A-1"), null, "House seats"),
+                        "POST /v1/events/ev_1/block",
+                        "{\"labels\":[\"A-1\"],\"reason\":\"House seats\"}",
+                        null),
+                new Case("listInventoryBookings",
+                        (sdk, body) -> sdk.inventory().listBookings(
+                                "ev_1",
+                                Map.of("channel", "public", "from", 1798848000000L, "to", 1798848000001L)),
+                        "GET /v1/events/ev_1/bookings?channel=public&from=1798848000000&to=1798848000001",
+                        null,
+                        null),
+                new Case("updateChannel",
+                        (sdk, body) -> sdk.channels().update("ev_1", "ch_1", body),
+                        "PATCH /v1/events/ev_1/channels/ch_1",
+                        "{\"priceOverrides\":[{\"categoryKey\":\"stalls\",\"tierId\":null,\"price\":25}],"
+                                + "\"expectedPricingVersion\":3,\"salesEndAt\":null}",
+                        null),
+                new Case("createDesignerSession",
+                        (sdk, body) -> sdk.sessions().createDesignerSession(body),
+                        "POST /v1/designer/sessions",
+                        "{\"workspaceId\":\"ws_1\",\"chartId\":\"c_1\",\"allowedOrigin\":\"https://app.example\","
+                                + "\"locale\":\"de\"}",
+                        null),
+                new Case("verifyWebhook",
+                        (sdk, body) -> sdk.webhooks().sendTest("wh/1"),
+                        "POST /v1/webhooks/wh%2F1/verify",
+                        null,
+                        null),
+                new Case("createPerformanceGroup",
+                        (sdk, body) -> sdk.performanceGroups().create(body, "run-1"),
+                        "POST /v1/performance-groups",
+                        "{\"name\":\"Run\",\"eventKeys\":[\"ev_1\",\"ev_2\"],\"inclusionMode\":\"flexible_dates\","
+                                + "\"selectionMode\":\"per_performance\",\"audience\":\"public\","
+                                + "\"checkoutMode\":\"seatlayer\"}",
+                        "run-1"),
+                new Case("validateSeason",
+                        (sdk, body) -> sdk.seasons().validateSeason(body),
+                        "POST /v1/seasons/validate",
+                        "{\"eventKeys\":[\"ev_1\",\"ev_2\"],\"workspaceId\":\"ws_1\"}",
+                        null),
+                new Case("createSeason",
+                        (sdk, body) -> sdk.seasons().createSeason(body, "season-1"),
+                        "POST /v1/seasons",
+                        "{\"name\":\"2027\",\"eventKeys\":[\"ev_1\",\"ev_2\"],\"workspaceId\":\"ws_1\"}",
+                        "season-1"),
+                new Case("updateSeason",
+                        (sdk, body) -> sdk.seasons().updateSeason("se_1", body, "season-2"),
+                        "PATCH /v1/seasons/se_1",
+                        "{\"expectedRevision\":2,\"singleTicketsAt\":\"2027-03-01T18:00:00+01:00\"}",
+                        "season-2"),
+                new Case("createSeasonBuyerAccessSession",
+                        (sdk, body) -> sdk.seasons().createSeasonBuyerAccessSession("se_1", body),
+                        "POST /v1/seasons/se_1/buyer-access-sessions",
+                        "{\"allowedOrigin\":\"https://app.example\",\"includePublic\":true,"
+                                + "\"planActivationId\":\"pa_1\",\"purpose\":\"rehearsal\","
+                                + "\"buyerEmail\":\"sarah@example.com\",\"buyerName\":null}",
+                        null),
+                new Case("createSeasonAmendment",
+                        (sdk, body) -> sdk.seasons().createSeasonAmendment("se_1", body, "amend-1"),
+                        "POST /v1/seasons/se_1/amendments",
+                        "{\"eventKey\":\"ev_1\",\"kind\":\"reschedule\",\"startsAt\":1798848000000,"
+                                + "\"planActivationId\":\"pa_1\",\"notifyCustomers\":true}",
+                        "amend-1"),
+                new Case("createSeasonHolderImportFromSeason",
+                        (sdk, body) -> sdk.seasons().createSeasonHolderImportFromSeason(
+                                "se_1", body, "import-1"),
+                        "POST /v1/seasons/se_1/imports/from-season",
+                        "{\"sourceSeasonId\":\"se_0\",\"successorPlanActivationId\":\"pa_1\","
+                                + "\"packageMap\":{\"pa_0\":\"pa_1\"}}",
+                        "import-1"),
+                new Case("createSeasonPerformances",
+                        (sdk, body) -> sdk.seasons().createSeasonPerformances("se_1", body, "dates-1"),
+                        "POST /v1/seasons/se_1/performances",
+                        "{\"titlePattern\":\"Match {n}\",\"timezone\":\"Europe/London\",\"repeat\":\"dates\","
+                                + "\"dates\":[1798848000000],\"attachToPlanKeys\":[\"plan_1\"],\"notifyCustomers\":true}",
+                        "dates-1"),
+                new Case("attachSeasonPlanPerformance",
+                        (sdk, body) -> sdk.seasons().attachSeasonPlanPerformance(
+                                "se_1", "plan_1", body, "attach-1"),
+                        "POST /v1/seasons/se_1/plans/plan_1/performances",
+                        "{\"eventKey\":\"ev_1\",\"notifyCustomers\":true}",
+                        "attach-1"),
+                new Case("deleteSeasonPlanPerformance",
+                        (sdk, body) -> sdk.seasons().deleteSeasonPlanPerformance(
+                                "se_1", "plan_1", "ev_1", true, "detach-1"),
+                        "DELETE /v1/seasons/se_1/plans/plan_1/performances/ev_1?notifyCustomers=true",
+                        null,
+                        "detach-1"),
+                new Case("listSeasonOccurrences",
+                        (sdk, body) -> sdk.seasons().listSeasonOccurrences("se_1", "pa_1"),
+                        "GET /v1/seasons/se_1/occurrences?planActivationId=pa_1",
+                        null,
+                        null),
+                new Case("listSeasonOutbox",
+                        (sdk, body) -> sdk.seasons().listSeasonOutbox("se_1", "undelivered", "c1"),
+                        "GET /v1/seasons/se_1/outbox?state=undelivered&cursor=c1",
+                        null,
+                        null),
+                new Case("listOrders",
+                        (sdk, body) -> sdk.orders().listOrders(
+                                Map.of("email", "sarah@example.com", "number", "78541876")),
+                        "GET /v1/orders?email=sarah%40example.com&number=78541876",
+                        null,
+                        null),
+                new Case("updateEventSeries",
+                        (sdk, body) -> sdk.eventSeries().updateEventSeries("ev_1", body, "series-1"),
+                        "PATCH /v1/event-series/ev_1",
+                        "{\"salesOpenAt\":\"2027-03-01T18:00:00+01:00\",\"website\":\"on\"}",
+                        "series-1"),
+                new Case("getReadiness",
+                        (sdk, body) -> sdk.ready(true),
+                        "GET /health/ready?deep=1",
+                        null,
+                        null));
+    }
+
     @ParameterizedTest(name = "{0}")
-    @MethodSource("cases")
+    @MethodSource({"cases", "addedOptions"})
     @SuppressWarnings("unchecked")
     void sendsTheRequestItsContractDescribes(Case want) {
         Map<String, Object> body =
@@ -491,6 +652,18 @@ final class GuestsPricesOperationsTest {
                         "/v1/events/ev_1/booking-changes",
                         "/v1/events/ev_1/resale-summary"),
                 calls.stream().map(call -> call.url().substring(BASE.length())).toList());
+    }
+
+    @Test
+    void leavesOutTheOptionsThatAreNotGiven() {
+        SeatLayer sdk = client(answer(200, "{}"), answer(200, "{}"), answer(200, "{}"));
+        sdk.inventory().block("ev_1", List.of("A-1"), null);
+        sdk.seasons().deleteSeasonPlanPerformance("se_1", "plan_1", "ev_1", null);
+        sdk.seasons().listSeasonOutbox("se_1", null, null);
+
+        assertEquals("{\"labels\":[\"A-1\"]}", calls.get(0).body());
+        assertEquals(BASE + "/v1/seasons/se_1/plans/plan_1/performances/ev_1", calls.get(1).url());
+        assertEquals(BASE + "/v1/seasons/se_1/outbox", calls.get(2).url());
     }
 
     @Test

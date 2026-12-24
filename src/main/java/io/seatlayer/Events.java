@@ -66,11 +66,31 @@ public final class Events {
                 "/v1/events", body("chartId", chartId, "name", name, "region", region.value()));
     }
 
-    /** Creates an event with the full public metadata request shape. */
+    /** Creates an event with the full request; see {@link #create(Map, String)}. */
     public Map<String, Object> create(Map<String, Object> params) {
         return http.postWithHeaderReplay("/v1/events", params);
     }
 
+    /**
+     * Creates an event with the full request.
+     *
+     * <p>With {@code buyerCheckout: "seatlayer"} SeatLayer checkout takes the payment, and with
+     * {@code bookingMode: "free"} nobody pays: both start the event in setup, with sales closed.
+     * Without them your server books the seats, and the event is live at once.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param params the request body: {@code chartId}, and optionally {@code name}, {@code slug},
+     *     {@code startsAt}, {@code endsAt}, {@code timezone}, {@code venue}, {@code externalRef},
+     *     {@code currency}, {@code description}, {@code locale}, {@code posterAssetId},
+     *     {@code region}, {@code salesCloseAt} (stops online sales), {@code autoEndAt} (ends the
+     *     event), {@code buyerCheckout} ({@code seatlayer} or {@code integrator}),
+     *     {@code bookingMode} ({@code paid} or {@code free}) and {@code whoCanBook} ({@code anyone},
+     *     {@code guests} or {@code both}: guests first, then everyone; the last two need SeatLayer
+     *     checkout or free bookings, else {@code 422 who_can_book_needs_seatlayer_checkout})
+     * @param idempotencyKey a stable key, or {@code null} to generate one
+     * @return the decoded response
+     */
     public Map<String, Object> create(Map<String, Object> params, String idempotencyKey) {
         return http.postWithHeaderReplay("/v1/events", params, idempotencyKey);
     }
@@ -102,6 +122,25 @@ public final class Events {
                 request);
     }
 
+    /**
+     * Changes an event. Only the fields you give change; {@code null}, in a map that allows null
+     * values, clears one that can be empty.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param fields any of {@code name}, {@code description}, {@code startsAt}, {@code endsAt},
+     *     {@code doorsAt}, {@code timezone}, {@code venue}, {@code currency}, {@code locale} and
+     *     {@code externalRef}; the sale times {@code salesOpenAt}, {@code salesCloseAt} and
+     *     {@code autoEndAt}; {@code sectionStates}; the limits {@code maxTicketsPerOrder},
+     *     {@code maxTicketsPerBuyer} and {@code membersOnly}; and for guest lists
+     *     {@code whoCanBook}, {@code seatChoice}, {@code guestLinks}, {@code parties},
+     *     {@code teamSeats}, {@code guestDates} and {@code guestInstructions}.
+     *     {@code expectedEventRevision} refuses the change with {@code 409 event_revision_conflict}
+     *     when someone else changed the event first. {@code notifyBuyers: true} emails ticket
+     *     holders about a new time or venue
+     * @return the decoded response
+     */
     public Map<String, Object> update(String eventKey, Map<String, Object> fields) {
         return http.patch("/v1/events/" + encode(eventKey), fields);
     }
@@ -389,8 +428,15 @@ public final class Events {
      * <p>Single attempt, never retried automatically. To clear the fee, send
      * {@code bookingFeeMinor} as {@code null} in a map that allows null values.
      *
+     * <p>A {@code bookingFeeRule} makes the fee depend on the price or the ticket type, with
+     * {@code bookingFeeMinor} as its fixed part. It takes any of {@code percentBp} (basis points:
+     * 500 is 5%), {@code lowestMinor}, {@code highestMinor} and {@code types}, a list of
+     * {@code categoryKey}, {@code tierId}, {@code fixedMinor} and {@code percentBp}. Send it as
+     * {@code null} to go back to the fixed part alone; left out, a saved rule stays while the number
+     * does not change.
+     *
      * @param eventKey the event key
-     * @param params the request body: {@code bookingFeeMinor}
+     * @param params the request body: {@code bookingFeeMinor}, and optionally {@code bookingFeeRule}
      * @return the decoded response
      */
     public Map<String, Object> replaceEventBookingFee(String eventKey, Map<String, Object> params) {
@@ -413,7 +459,11 @@ public final class Events {
      * <p>Single attempt, never retried automatically.
      *
      * @param eventKey the event key
-     * @param params the request body: {@code code} and {@code kind}, plus any optional fields
+     * @param params the request body: {@code code} and {@code kind} ({@code percent} or
+     *     {@code amount}), and optionally {@code percent} (1 to 100) or {@code amountMinor},
+     *     {@code startsAt}, {@code endsAt}, {@code maxUses}, {@code active}, {@code ticketTypes} (a list
+     *     of {@code categoryKey} and {@code tierId}: the only types the code works for),
+     *     {@code minTickets} (tickets an order needs for it) and {@code oncePerCustomer}
      * @return the decoded response
      */
     public Map<String, Object> createEventDiscountCode(String eventKey, Map<String, Object> params) {
@@ -427,7 +477,9 @@ public final class Events {
      *
      * @param eventKey the event key
      * @param codeId the discount code id
-     * @param params the request body: the fields to change
+     * @param params the request body: the fields to change, as for {@link #createEventDiscountCode},
+     *     or {@code state} ({@code active} or {@code paused}); {@code null}, in a map that allows null
+     *     values, removes a limit
      * @return the decoded response
      */
     public Map<String, Object> updateEventDiscountCode(

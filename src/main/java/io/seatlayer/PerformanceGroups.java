@@ -53,6 +53,24 @@ public final class PerformanceGroups {
                 idempotencyKey);
     }
 
+    /**
+     * Creates a draft run with the full request.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param params the request body: {@code name} and {@code eventKeys}, and optionally
+     *     {@code externalRef}, {@code inclusionMode} ({@code fixed}, the default, sells the whole run;
+     *     with {@code flexible_dates} a buyer chooses some of the dates), {@code selectionMode}
+     *     ({@code same_seat} on every date, or {@code per_performance}), {@code audience}
+     *     ({@code private}, {@code unlisted} or {@code public}) and {@code checkoutMode}
+     *     ({@code seatlayer}: SeatLayer checkout sells it; or {@code integrator})
+     * @param idempotencyKey a stable key, or {@code null} to generate one
+     * @return the decoded response
+     */
+    public Map<String, Object> create(Map<String, Object> params, String idempotencyKey) {
+        return http.postWithHeaderReplay("/v1/performance-groups", params, idempotencyKey);
+    }
+
     public Map<String, Object> retrieve(String performanceGroupKey) {
         return http.get(path(performanceGroupKey, ""));
     }

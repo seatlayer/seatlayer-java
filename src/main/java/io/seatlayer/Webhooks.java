@@ -32,6 +32,24 @@ public final class Webhooks {
     }
 
     /**
+     * Sends a test delivery and reads what your address answered, in {@code test}.
+     *
+     * <p>A webhook that waits for its first test, or that SeatLayer paused after too many failures,
+     * turns on when the test works.
+     *
+     * <p>This is {@code verifyWebhook} in the API reference. {@link Webhook} has the methods that
+     * check a delivery's signature.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param webhookId the webhook id
+     * @return the decoded response
+     */
+    public Map<String, Object> sendTest(String webhookId) {
+        return http.post("/v1/webhooks/" + encode(webhookId) + "/verify");
+    }
+
+    /**
      * Replaces a webhook's signing secret.
      *
      * <p>The new secret is returned once; the webhook and its history stay as they are.

@@ -270,7 +270,16 @@ final class SeatLayerHttpClient {
 
     Map<String, Object> mutationWithHeaderReplay(
             String method, String path, Map<String, Object> body, String idempotencyKey) {
-        return performRequest(method, path, null, body, true, idempotencyKey);
+        return mutationWithHeaderReplay(method, path, null, body, idempotencyKey);
+    }
+
+    Map<String, Object> mutationWithHeaderReplay(
+            String method,
+            String path,
+            Map<String, Object> query,
+            Map<String, Object> body,
+            String idempotencyKey) {
+        return performRequest(method, path, query, body, true, idempotencyKey);
     }
 
     Map<String, Object> put(String path, Map<String, Object> body) {
