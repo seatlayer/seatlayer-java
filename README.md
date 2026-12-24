@@ -39,12 +39,12 @@ view from each seat (3D for venues up to 60,000 seats; the 2D map benchmarked at
 <dependency>
   <groupId>io.seatlayer</groupId>
   <artifactId>seatlayer-java</artifactId>
-  <version>0.9.0</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'io.seatlayer:seatlayer-java:0.9.0'
+implementation 'io.seatlayer:seatlayer-java:0.11.0'
 ```
 
 Published on Maven Central as `io.seatlayer:seatlayer-java`, so no

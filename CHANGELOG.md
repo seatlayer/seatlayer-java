@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0 (2026-12-24)
+
+- Faster: the client asks for compressed answers.
+- `Retry-After` is honoured on a `503` as well as a `429`: up to 10 and 60 seconds. When the API
+  asks for longer, the exception comes back at once instead of blocking your thread for that long.
+- A success that is not JSON is a `SeatLayerConnectionException` instead of an internal exception.
+- The `User-Agent` header carries the version (`seatlayer-java/0.11.0`).
+
 ## 0.9.0 (2026-11-11)
 
 - Season seats: `Seasons.setAsideSeasonBlock` (`POST /v1/seasons/:key/block`),
