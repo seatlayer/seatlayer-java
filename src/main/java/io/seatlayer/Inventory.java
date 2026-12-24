@@ -106,6 +106,24 @@ public final class Inventory {
     }
 
     /**
+     * Picks and holds with the full request.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param request the request body: {@code qty}, and optionally {@code categoryKey},
+     *     {@code zoneId}, {@code nearLabels} (picks objects close to these ones: 1 to 10 labels),
+     *     {@code preferAisle} (starts from the aisle), {@code ttlMs}, {@code channelIds},
+     *     {@code ignoreChannelRestrictions} and {@code reason}
+     * @param idempotencyKey a caller key forwarded to the API, or {@code null}
+     * @return the decoded response
+     */
+    public Map<String, Object> holdBestAvailable(
+            String eventKey, Map<String, Object> request, String idempotencyKey) {
+        return http.post(path(eventKey, "/best-available"), request, idempotencyKey);
+    }
+
+    /**
      * Pick and book in one call — the box-office shape.
      *
      * <p>Prefer this over hold-then-book when payment is already taken: a failure between
@@ -145,6 +163,25 @@ public final class Inventory {
                         "ignoreChannelRestrictions", ignoreChannelRestrictions,
                         "reason", reason),
                 idempotencyKey);
+    }
+
+    /**
+     * Picks and books with the full request.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param request the request body: {@code qty} and {@code bookingRef}, and optionally
+     *     {@code categoryKey}, {@code zoneId}, {@code nearLabels} (picks objects close to these ones:
+     *     1 to 10 labels), {@code preferAisle} (starts from the aisle), {@code channelIds},
+     *     {@code ignoreChannelRestrictions} and {@code reason}
+     * @param idempotencyKey a caller key forwarded to the API, or {@code null}
+     * @return the decoded response
+     */
+    public Map<String, Object> bookBestAvailable(
+            String eventKey, Map<String, Object> request, String idempotencyKey) {
+        return http.post(
+                path(eventKey, "/best-available-book"), withBookingRef(request), idempotencyKey);
     }
 
     /**
@@ -193,11 +230,19 @@ public final class Inventory {
         return http.post(path(eventKey, "/book"), body("holdId", holdId, "bookingRef", bookingRef(bookingRef)));
     }
 
-    /** Full book request, including optional labels beside a hold id. */
+    /**
+     * Full book request, including optional labels beside a hold id. To book seats set aside with
+     * {@link #blockBestAvailable}, send their {@code blockRef} with {@code labels} and without
+     * {@code holdId}.
+     */
     public Map<String, Object> book(String eventKey, Map<String, Object> request) {
+        return http.post(path(eventKey, "/book"), withBookingRef(request));
+    }
+
+    private static Map<String, Object> withBookingRef(Map<String, Object> request) {
         Map<String, Object> normalized = new java.util.LinkedHashMap<>(request);
         normalized.put("bookingRef", bookingRef((String) request.get("bookingRef")));
-        return http.post(path(eventKey, "/book"), normalized);
+        return normalized;
     }
 
     public Map<String, Object> book(
@@ -259,7 +304,23 @@ public final class Inventory {
     }
 
     public Map<String, Object> block(String eventKey, List<String> labels, Long releaseAt) {
-        return http.post(path(eventKey, "/block"), body("labels", labels, "releaseAt", releaseAt));
+        return block(eventKey, labels, releaseAt, null);
+    }
+
+    /**
+     * Hold inventory back from sale, with a reason kept in the event's log.
+     *
+     * @param eventKey the event key
+     * @param labels the object labels
+     * @param releaseAt when the block ends, in epoch milliseconds, or {@code null} for never
+     * @param reason the reason, up to 280 characters, or {@code null}
+     * @return the decoded response
+     */
+    public Map<String, Object> block(
+            String eventKey, List<String> labels, Long releaseAt, String reason) {
+        return http.post(
+                path(eventKey, "/block"),
+                body("labels", labels, "releaseAt", releaseAt, "reason", reason));
     }
 
     public Map<String, Object> unblock(String eventKey, List<String> labels) {
@@ -268,6 +329,24 @@ public final class Inventory {
 
     public Map<String, Object> unblockAll(String eventKey) {
         return http.post(path(eventKey, "/unblock-all"));
+    }
+
+    /**
+     * Picks the best free objects and blocks them until a set time.
+     *
+     * <p>Times are epoch milliseconds. Send the same {@code blockRef} with the labels to book these
+     * seats later.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param params the request body: {@code qty}, {@code releaseAt} and {@code blockRef}, and
+     *     optionally {@code categoryKey}, {@code zoneId}, {@code nearLabels}, {@code preferAisle},
+     *     {@code channelIds}, {@code ignoreChannelRestrictions} and {@code reason}
+     * @return the decoded response
+     */
+    public Map<String, Object> blockBestAvailable(String eventKey, Map<String, Object> params) {
+        return http.post(path(eventKey, "/best-available-block"), params);
     }
 
     public Map<String, Object> retrieveAvailability(String eventKey) {
@@ -286,9 +365,111 @@ public final class Inventory {
                 body("q", query, "state", state, "limit", limit, "cursor", cursor));
     }
 
+    /**
+     * One page of booking lifecycle records, newest first, with every filter.
+     *
+     * @param eventKey the event key
+     * @param filters any of {@code q}, {@code state}, {@code channel} (a sales channel's id, or
+     *     {@code public} for seats sold with no channel), {@code from} and {@code to} (booked at or
+     *     after, and before, in epoch milliseconds), {@code limit} and {@code cursor}
+     * @return the decoded response
+     */
+    public Map<String, Object> listBookings(String eventKey, Map<String, Object> filters) {
+        return http.get(path(eventKey, "/bookings"), filters);
+    }
+
     /** Retrieves a booking lifecycle by its stable reference. */
     public Map<String, Object> retrieveBooking(String eventKey, String bookingRef) {
         return http.get(path(eventKey, "/bookings/" + encode(bookingRef(bookingRef))));
+    }
+
+    /**
+     * Puts booked objects up for resale.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param params the request body: {@code objects}, and optionally {@code listingId}
+     * @return the decoded response
+     */
+    public Map<String, Object> putUpForResale(String eventKey, Map<String, Object> params) {
+        return http.put(path(eventKey, "/actions/put-up-for-resale"), params);
+    }
+
+    /**
+     * Takes objects off the resale market.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param eventKey the event key
+     * @param objects object labels: 1 to 500
+     * @return the decoded response
+     */
+    public Map<String, Object> removeFromResale(String eventKey, List<String> objects) {
+        return http.put(path(eventKey, "/actions/remove-from-resale"), body("objects", objects));
+    }
+
+    /**
+     * Lists the objects on the resale market now.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> listResaleListings(String eventKey) {
+        return http.get(path(eventKey, "/resale-listings"));
+    }
+
+    /**
+     * Counts the resale market, and the seats resold since a time.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> retrieveResaleSummary(String eventKey) {
+        return retrieveResaleSummary(eventKey, null);
+    }
+
+    /**
+     * Counts the resale market, and the seats resold since a time.
+     *
+     * <p>Times are epoch milliseconds.
+     *
+     * @param eventKey the event key
+     * @param since count seats resold at or after this time, in epoch milliseconds. Defaults to the
+     *     last 24 hours, or {@code null}
+     * @return the decoded response
+     */
+    public Map<String, Object> retrieveResaleSummary(String eventKey, Long since) {
+        return http.get(path(eventKey, "/resale-summary"), body("since", since));
+    }
+
+    /**
+     * Lists booking and cancellation activity after a checkpoint, oldest first.
+     *
+     * <p>Keep the {@code checkpoint} of one answer and send it as {@code after} the next time to
+     * read only what is new.
+     *
+     * @param eventKey the event key
+     * @return the decoded response
+     */
+    public Map<String, Object> listBookingChanges(String eventKey) {
+        return listBookingChanges(eventKey, null, null);
+    }
+
+    /**
+     * Lists booking and cancellation activity after a checkpoint, oldest first.
+     *
+     * <p>Keep the {@code checkpoint} of one answer and send it as {@code after} the next time to
+     * read only what is new.
+     *
+     * @param eventKey the event key
+     * @param after the {@code checkpoint} or {@code nextAfter} of an earlier answer, or
+     *     {@code null}
+     * @param limit page size, capped at 200, or {@code null}
+     * @return the decoded response
+     */
+    public Map<String, Object> listBookingChanges(String eventKey, Long after, Integer limit) {
+        return http.get(path(eventKey, "/booking-changes"), body("after", after, "limit", limit));
     }
 
     private static String bookingRef(String value) {

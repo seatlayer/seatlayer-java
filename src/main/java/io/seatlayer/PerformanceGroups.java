@@ -53,8 +53,48 @@ public final class PerformanceGroups {
                 idempotencyKey);
     }
 
+    /**
+     * Creates a draft run with the full request.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param params the request body: {@code name} and {@code eventKeys}, and optionally
+     *     {@code externalRef}, {@code inclusionMode} ({@code fixed}, the default, sells the whole run;
+     *     with {@code flexible_dates} a buyer chooses some of the dates), {@code selectionMode}
+     *     ({@code same_seat} on every date, or {@code per_performance}), {@code audience}
+     *     ({@code private}, {@code unlisted} or {@code public}) and {@code checkoutMode}
+     *     ({@code seatlayer}: SeatLayer checkout sells it; or {@code integrator})
+     * @param idempotencyKey a stable key, or {@code null} to generate one
+     * @return the decoded response
+     */
+    public Map<String, Object> create(Map<String, Object> params, String idempotencyKey) {
+        return http.postWithHeaderReplay("/v1/performance-groups", params, idempotencyKey);
+    }
+
     public Map<String, Object> retrieve(String performanceGroupKey) {
         return http.get(path(performanceGroupKey, ""));
+    }
+
+    /**
+     * Updates a performance group's name and sales settings.
+     *
+     * <p>The expected revision stops two writers overwriting each other. {@code selectionMode} is
+     * {@code same_seat} or {@code per_performance}. {@code audience} is {@code private},
+     * {@code unlisted} or {@code public}. {@code salesState} is {@code closed}, {@code open} or
+     * {@code paused}. {@code checkoutMode} is {@code seatlayer} or {@code integrator}. Pass
+     * {@code null} for {@code externalRef} or {@code checkoutMode} to clear it. {@code Map.of}
+     * takes no null values; use a {@code HashMap} for them.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param performanceGroupKey the performance group key
+     * @param params the request body: {@code expectedRevision}, and optionally {@code name},
+     *     {@code externalRef}, {@code selectionMode}, {@code audience}, {@code salesState} and
+     *     {@code checkoutMode}
+     * @return the decoded response
+     */
+    public Map<String, Object> update(String performanceGroupKey, Map<String, Object> params) {
+        return http.patch(path(performanceGroupKey, ""), params);
     }
 
     /** Delete a draft only; activated runs remain available for audit. */

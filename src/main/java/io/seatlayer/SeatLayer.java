@@ -19,8 +19,10 @@ public final class SeatLayer {
     private final SeatLayerHttpClient http;
     private final Charts charts;
     private final Channels channels;
+    private final Customers customers;
     private final Events events;
     private final EventSeries eventSeries;
+    private final Guests guests;
     private final Holders holders;
     private final Inventory inventory;
     private final Orders orders;
@@ -40,8 +42,10 @@ public final class SeatLayer {
                 builder.secretKey, builder.baseUrl, builder.maxRetries, builder.timeout, builder.transport);
         this.charts = new Charts(http);
         this.channels = new Channels(http);
+        this.customers = new Customers(http);
         this.events = new Events(http);
         this.eventSeries = new EventSeries(http);
+        this.guests = new Guests(http);
         this.holders = new Holders(http);
         this.inventory = new Inventory(http);
         this.orders = new Orders(http);
@@ -66,6 +70,15 @@ public final class SeatLayer {
         return channels;
     }
 
+    /**
+     * Sign-in links that take your own members to your ticket site.
+     *
+     * @return the customers resource
+     */
+    public Customers customers() {
+        return customers;
+    }
+
     public Events events() {
         return events;
     }
@@ -77,6 +90,15 @@ public final class SeatLayer {
      */
     public EventSeries eventSeries() {
         return eventSeries;
+    }
+
+    /**
+     * Guest lists: the people invited to an event and how they choose their seats.
+     *
+     * @return the guests resource
+     */
+    public Guests guests() {
+        return guests;
     }
 
     /**
@@ -141,6 +163,15 @@ public final class SeatLayer {
     /** Dependency-aware readiness probe with the Durable Object check enabled on demand. */
     public Map<String, Object> ready(boolean deep) {
         return http.get("/health/ready", deep ? Map.of("deep", "1") : Map.of());
+    }
+
+    /**
+     * Checks the secret key and reads the organization, mode and scopes it belongs to.
+     *
+     * @return the decoded response
+     */
+    public Map<String, Object> retrieveMe() {
+        return http.get("/v1/me");
     }
 
     /**

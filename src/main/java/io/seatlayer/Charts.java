@@ -124,4 +124,32 @@ public final class Charts {
     public Map<String, Object> publish(String chartId) {
         return http.post("/v1/charts/" + encode(chartId) + "/publish");
     }
+
+    /**
+     * Starts a job that adds seat-view panoramas to a chart draft from a CSV or JSON manifest.
+     *
+     * <p>Sending the same manifest again for the same draft answers the job that is already there.
+     * {@code format} is {@code csv} or {@code json}.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param chartId the chart id
+     * @param params the request body: {@code text}, {@code format} and {@code expectedUpdatedAt}
+     * @return the decoded response
+     */
+    public Map<String, Object> createPanoramaManifestJob(
+            String chartId, Map<String, Object> params) {
+        return http.post("/v1/charts/" + encode(chartId) + "/panorama-manifests", params);
+    }
+
+    /**
+     * Reads a panorama manifest job's state and rows.
+     *
+     * @param chartId the chart id
+     * @param jobId the job id
+     * @return the decoded response
+     */
+    public Map<String, Object> retrievePanoramaManifestJob(String chartId, String jobId) {
+        return http.get("/v1/charts/" + encode(chartId) + "/panorama-manifests/" + encode(jobId));
+    }
 }

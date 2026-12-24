@@ -1,5 +1,6 @@
 package io.seatlayer;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -13,6 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 
 /**
  * The transport: auth, idempotency, retry, and error mapping.
@@ -24,9 +26,20 @@ import java.util.regex.Pattern;
  */
 final class SeatLayerHttpClient {
 
+    /** This package's version, sent in the User-Agent. A test keeps it equal to pom.xml. */
+    static final String VERSION = "0.11.0";
+
     static final String DEFAULT_BASE_URL = "https://api.seatlayer.io";
     static final int DEFAULT_MAX_RETRIES = 3;
     static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(30);
+
+    /**
+     * The longest Retry-After the client sleeps through on its own, in seconds. A rate-limit
+     * window rolls over within a minute. A longer wait goes back to the caller as the
+     * exception, which carries the number, instead of blocking a request handler for it.
+     */
+    private static final double MAX_RATE_LIMIT_WAIT = 60;
+    private static final double MAX_UNAVAILABLE_WAIT = 10;
 
     /** The API's own charset for Idempotency-Key. */
     private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
@@ -111,8 +124,15 @@ final class SeatLayerHttpClient {
         if (response.status() == 204 || response.body() == null || response.body().isBlank()) {
             return Map.of();
         }
-        Object decoded = Json.read(response.body());
-        return decoded instanceof Map<?, ?> ? Json.readObject(response.body()) : Map.of("data", decoded);
+        try {
+            Object decoded = Json.read(response.body());
+            return decoded instanceof Map<?, ?> ? Json.readObject(response.body()) : Map.of("data", decoded);
+        } catch (Json.JsonException notJson) {
+            throw new SeatLayerConnectionException(
+                    method + " " + path + " answered " + response.status()
+                            + " with a body that is not JSON.",
+                    notJson);
+        }
     }
 
     /** Sends with auth, idempotency and retry, and returns the 2xx response undecoded. */
@@ -143,7 +163,7 @@ final class SeatLayerHttpClient {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Authorization", "Bearer " + secretKey);
         headers.put("Accept", accept);
-        headers.put("User-Agent", "seatlayer-java");
+        headers.put("User-Agent", "seatlayer-java/" + VERSION);
 
         String payload = null;
         if (body instanceof BinaryBody binary) {
@@ -170,7 +190,7 @@ final class SeatLayerHttpClient {
             } catch (SeatLayerConnectionException error) {
                 lastError = error;
                 if (attempt < attemptLimit - 1) {
-                    sleep(backoffSeconds(attempt, null));
+                    sleep(jitterSeconds(attempt));
                     continue;
                 }
                 throw error;
@@ -187,15 +207,21 @@ final class SeatLayerHttpClient {
                 errorBody = Map.of();
             }
 
-            double retryAfter = parseRetryAfter(response.headers(), errorBody);
+            Double retryAfter = parseRetryAfter(response.headers(), errorBody);
 
             if (isRetryableStatus(response.status()) && attempt < attemptLimit - 1) {
-                sleep(backoffSeconds(attempt, response.status() == 429 ? retryAfter : null));
-                continue;
+                Double delay = retryDelay(response.status(), attempt, retryAfter);
+                if (delay != null) {
+                    sleep(delay);
+                    continue;
+                }
             }
 
             throw SeatLayerException.fromResponse(
-                    response.status(), errorBody, response.headers().get("x-request-id"), retryAfter);
+                    response.status(),
+                    errorBody,
+                    response.headers().get("x-request-id"),
+                    retryAfter == null ? 1.0 : retryAfter);
         }
 
         throw lastError != null
@@ -244,7 +270,16 @@ final class SeatLayerHttpClient {
 
     Map<String, Object> mutationWithHeaderReplay(
             String method, String path, Map<String, Object> body, String idempotencyKey) {
-        return performRequest(method, path, null, body, true, idempotencyKey);
+        return mutationWithHeaderReplay(method, path, null, body, idempotencyKey);
+    }
+
+    Map<String, Object> mutationWithHeaderReplay(
+            String method,
+            String path,
+            Map<String, Object> query,
+            Map<String, Object> body,
+            String idempotencyKey) {
+        return performRequest(method, path, query, body, true, idempotencyKey);
     }
 
     Map<String, Object> put(String path, Map<String, Object> body) {
@@ -271,6 +306,10 @@ final class SeatLayerHttpClient {
         return performRequest("DELETE", path, query, null, false, null);
     }
 
+    Map<String, Object> deleteWithBody(String path, Map<String, Object> body) {
+        return performRequest("DELETE", path, null, body, false, null);
+    }
+
     /**
      * Retry only what is safe to retry. 429 and 5xx are transient by definition; a 4xx
      * is the API saying the request itself is wrong, and retrying it only burns
@@ -280,15 +319,23 @@ final class SeatLayerHttpClient {
         return status == 429 || status == 408 || (status >= 500 && status < 600);
     }
 
-    private static double backoffSeconds(int attempt, Double retryAfter) {
-        // The server's instruction wins — it knows when the window rolls over.
-        if (retryAfter != null) {
-            return retryAfter;
+    /**
+     * Exponential with full jitter, so a fleet of workers limited at the same moment does
+     * not retry in lockstep and re-limit itself.
+     */
+    private static double jitterSeconds(int attempt) {
+        return ThreadLocalRandom.current().nextDouble() * Math.min(8.0, 0.25 * Math.pow(2, attempt));
+    }
+
+    /**
+     * How long to wait before the next attempt, or null when the server asked for more than
+     * the client waits: an earlier attempt could not succeed.
+     */
+    static Double retryDelay(int status, int attempt, Double retryAfter) {
+        if (retryAfter == null) {
+            return status == 429 ? 1.0 : jitterSeconds(attempt);
         }
-        // Otherwise exponential with full jitter, so a fleet of workers limited at the
-        // same moment does not retry in lockstep and re-limit itself.
-        double ceiling = Math.min(8.0, 0.25 * Math.pow(2, attempt));
-        return ThreadLocalRandom.current().nextDouble() * ceiling;
+        return retryAfter <= (status == 429 ? MAX_RATE_LIMIT_WAIT : MAX_UNAVAILABLE_WAIT) ? retryAfter : null;
     }
 
     private static void sleep(double seconds) {
@@ -300,7 +347,8 @@ final class SeatLayerHttpClient {
         }
     }
 
-    private static double parseRetryAfter(Map<String, String> headers, Map<String, Object> body) {
+    /** Seconds the server asked for, or null when it did not say. */
+    private static Double parseRetryAfter(Map<String, String> headers, Map<String, Object> body) {
         String header = headers.get("retry-after");
         if (header != null) {
             try {
@@ -313,10 +361,10 @@ final class SeatLayerHttpClient {
             }
         }
         // Fall back for routes that predate the headers.
-        if (body.get("retryAfterSeconds") instanceof Number number) {
+        if (body.get("retryAfterSeconds") instanceof Number number && number.doubleValue() >= 0) {
             return number.doubleValue();
         }
-        return 1.0;
+        return null;
     }
 
     /** The default transport, over the JDK's own HTTP client. */
@@ -337,6 +385,8 @@ final class SeatLayerHttpClient {
         public Response send(String method, String url, Map<String, String> headers, String body) {
             HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url)).timeout(timeout);
             headers.forEach(builder::header);
+            // The JDK client neither asks for compression nor undoes it. Long lists need it.
+            builder.header("Accept-Encoding", "gzip");
             HttpRequest.BodyPublisher publisher;
             if (body == null) {
                 publisher = HttpRequest.BodyPublishers.noBody();
@@ -348,8 +398,8 @@ final class SeatLayerHttpClient {
             builder.method(method, publisher);
 
             try {
-                HttpResponse<String> response =
-                        client.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                HttpResponse<byte[]> response =
+                        client.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
 
                 Map<String, String> responseHeaders = new LinkedHashMap<>();
                 response.headers().map().forEach((name, values) -> {
@@ -358,7 +408,10 @@ final class SeatLayerHttpClient {
                     }
                 });
 
-                return new Response(response.statusCode(), response.body(), responseHeaders);
+                return new Response(
+                        response.statusCode(),
+                        text(response.body(), responseHeaders.get("content-encoding")),
+                        responseHeaders);
             } catch (IOException error) {
                 throw new SeatLayerConnectionException(
                         "Request to " + method + " " + url + " failed: " + error.getMessage(), error);
@@ -367,6 +420,16 @@ final class SeatLayerHttpClient {
                 throw new SeatLayerConnectionException("Request interrupted: " + method + " " + url, interrupted);
             }
         }
+    }
+
+    private static String text(byte[] body, String encoding) throws IOException {
+        byte[] plain = body;
+        if ("gzip".equalsIgnoreCase(encoding) && body.length > 0) {
+            try (GZIPInputStream unzipped = new GZIPInputStream(new ByteArrayInputStream(body))) {
+                plain = unzipped.readAllBytes();
+            }
+        }
+        return new String(plain, StandardCharsets.UTF_8);
     }
 
     /** Build a body map, dropping null values so optional arguments stay optional. */

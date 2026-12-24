@@ -106,7 +106,11 @@ public final class EventSeries {
      * <p>Header replay: the same idempotency key is reused on every retry.
      *
      * @param eventKey the series' event key
-     * @param params the request body: any of {@code name}, {@code prices} and {@code sales}
+     * @param params the request body: any of {@code name}, {@code prices}, {@code sales},
+     *     {@code salesOpenAt} (opens sales on every upcoming date at this time, not together with
+     *     {@code sales}; {@code null}, in a map that allows null values, removes it) and
+     *     {@code website} ({@code on} or {@code off}: shows the series on your SeatLayer website, or
+     *     keeps it off)
      * @param idempotencyKey a stable key, or {@code null} to generate one
      * @return the decoded response
      */

@@ -31,6 +31,38 @@ public final class Webhooks {
         return http.delete("/v1/webhooks/" + encode(webhookId));
     }
 
+    /**
+     * Sends a test delivery and reads what your address answered, in {@code test}.
+     *
+     * <p>A webhook that waits for its first test, or that SeatLayer paused after too many failures,
+     * turns on when the test works.
+     *
+     * <p>This is {@code verifyWebhook} in the API reference. {@link Webhook} has the methods that
+     * check a delivery's signature.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param webhookId the webhook id
+     * @return the decoded response
+     */
+    public Map<String, Object> sendTest(String webhookId) {
+        return http.post("/v1/webhooks/" + encode(webhookId) + "/verify");
+    }
+
+    /**
+     * Replaces a webhook's signing secret.
+     *
+     * <p>The new secret is returned once; the webhook and its history stay as they are.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param webhookId the webhook id
+     * @return the decoded response
+     */
+    public Map<String, Object> rotateSecret(String webhookId) {
+        return http.post("/v1/webhooks/" + encode(webhookId) + "/rotate-secret");
+    }
+
     public Map<String, Object> listDeliveries(String webhookId) {
         return http.get("/v1/webhooks/" + encode(webhookId) + "/deliveries");
     }
@@ -40,5 +72,20 @@ public final class Webhooks {
         return http.get(
                 "/v1/webhooks/" + encode(webhookId) + "/deliveries",
                 body("limit", limit, "status", status, "before", before));
+    }
+
+    /**
+     * Sends one stored delivery again, to its own webhook only.
+     *
+     * <p>Single attempt, never retried automatically.
+     *
+     * @param webhookId the webhook id
+     * @param deliveryId the delivery id
+     * @return the decoded response
+     */
+    public Map<String, Object> replayDelivery(String webhookId, String deliveryId) {
+        return http.post(
+                "/v1/webhooks/" + encode(webhookId) + "/deliveries/" + encode(deliveryId)
+                        + "/retry");
     }
 }

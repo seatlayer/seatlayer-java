@@ -90,6 +90,19 @@ public final class Orders {
     }
 
     /**
+     * Lists orders across events and seasons, with every filter.
+     *
+     * @param filters any of {@code eventKey}, {@code seasonKey}, {@code holderRef}, {@code email} (a
+     *     buyer's orders), {@code number} (the one order with this {@code displayRef}, with or without
+     *     its {@code #} and space), {@code status}, {@code from}, {@code to}, {@code cursor} and
+     *     {@code limit}
+     * @return the decoded response
+     */
+    public Map<String, Object> listOrders(Map<String, Object> filters) {
+        return http.get("/v1/orders", filters);
+    }
+
+    /**
      * Retrieves an order and its lines.
      *
      * @param orderId the order id

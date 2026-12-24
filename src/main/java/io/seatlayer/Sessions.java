@@ -19,6 +19,8 @@ public final class Sessions {
             List.of(
                     "event:view",
                     "event:block",
+                    "event:categories:manage",
+                    "event:tables:manage",
                     "event:cancel",
                     "event:reports",
                     "event:channels:view",
@@ -120,6 +122,19 @@ public final class Sessions {
                         "canPublish", canPublish,
                         "safeModeOptions", safeModeOptions,
                         "features", features));
+    }
+
+    /**
+     * Mint a designer token with the full request.
+     *
+     * @param params the request body: {@code workspaceId}, {@code chartId} and
+     *     {@code allowedOrigin}, and optionally {@code authority}, {@code canPublish}, {@code mode},
+     *     {@code safeModeOptions}, {@code features}, {@code expiresInSeconds} and {@code locale} (the
+     *     Designer's language, for example {@code de})
+     * @return the decoded response
+     */
+    public Map<String, Object> createDesignerSession(Map<String, Object> params) {
+        return http.post("/v1/designer/sessions", params);
     }
 
     public Map<String, Object> revokeDesignerSession(String sessionId) {
