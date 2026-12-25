@@ -113,7 +113,8 @@ public final class Inventory {
      * @param eventKey the event key
      * @param request the request body: {@code qty}, and optionally {@code categoryKey},
      *     {@code zoneId}, {@code nearLabels} (picks objects close to these ones: 1 to 10 labels),
-     *     {@code preferAisle} (starts from the aisle), {@code ttlMs}, {@code channelIds},
+     *     {@code preferAisle} (starts from the aisle), {@code accessibility} (only objects with at
+     *     least one of these needs, such as {@code wheelchair}), {@code ttlMs}, {@code channelIds},
      *     {@code ignoreChannelRestrictions} and {@code reason}
      * @param idempotencyKey a caller key forwarded to the API, or {@code null}
      * @return the decoded response
@@ -173,7 +174,8 @@ public final class Inventory {
      * @param eventKey the event key
      * @param request the request body: {@code qty} and {@code bookingRef}, and optionally
      *     {@code categoryKey}, {@code zoneId}, {@code nearLabels} (picks objects close to these ones:
-     *     1 to 10 labels), {@code preferAisle} (starts from the aisle), {@code channelIds},
+     *     1 to 10 labels), {@code preferAisle} (starts from the aisle), {@code accessibility} (only
+     *     objects with at least one of these needs, such as {@code wheelchair}), {@code channelIds},
      *     {@code ignoreChannelRestrictions} and {@code reason}
      * @param idempotencyKey a caller key forwarded to the API, or {@code null}
      * @return the decoded response
@@ -342,7 +344,9 @@ public final class Inventory {
      * @param eventKey the event key
      * @param params the request body: {@code qty}, {@code releaseAt} and {@code blockRef}, and
      *     optionally {@code categoryKey}, {@code zoneId}, {@code nearLabels}, {@code preferAisle},
-     *     {@code channelIds}, {@code ignoreChannelRestrictions} and {@code reason}
+     *     {@code accessibility} (only objects with at least one of these needs, such as
+     *     {@code wheelchair}), {@code channelIds}, {@code ignoreChannelRestrictions} and
+     *     {@code reason}
      * @return the decoded response
      */
     public Map<String, Object> blockBestAvailable(String eventKey, Map<String, Object> params) {

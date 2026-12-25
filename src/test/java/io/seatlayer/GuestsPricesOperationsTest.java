@@ -177,6 +177,7 @@ final class GuestsPricesOperationsTest {
                         "{\"qty\":3,\"releaseAt\":1798848000000,\"blockRef\":\"offer-1\","
                                 + "\"categoryKey\":\"stalls\",\"zoneId\":\"zone-1\","
                                 + "\"nearLabels\":[\"A-1\"],\"preferAisle\":true,"
+                                + "\"accessibility\":[\"step-free\"],"
                                 + "\"channelIds\":[\"ch_1\"],\"ignoreChannelRestrictions\":true,"
                                 + "\"reason\":\"Reseat\"}",
                         null),
@@ -475,12 +476,14 @@ final class GuestsPricesOperationsTest {
                 new Case("holdBestAvailable",
                         (sdk, body) -> sdk.inventory().holdBestAvailable("ev_1", body, null),
                         "POST /v1/events/ev_1/best-available",
-                        "{\"qty\":2,\"nearLabels\":[\"A-1\"],\"preferAisle\":true}",
+                        "{\"qty\":2,\"nearLabels\":[\"A-1\"],\"preferAisle\":true,"
+                                + "\"accessibility\":[\"wheelchair\"]}",
                         null),
                 new Case("bookBestAvailable",
                         (sdk, body) -> sdk.inventory().bookBestAvailable("ev_1", body, null),
                         "POST /v1/events/ev_1/best-available-book",
-                        "{\"qty\":2,\"bookingRef\":\"order-1\",\"nearLabels\":[\"A-1\"],\"preferAisle\":true}",
+                        "{\"qty\":2,\"bookingRef\":\"order-1\",\"nearLabels\":[\"A-1\"],\"preferAisle\":true,"
+                                + "\"accessibility\":[\"wheelchair\"]}",
                         null),
                 new Case("bookObjects",
                         (sdk, body) -> sdk.inventory().book("ev_1", body),

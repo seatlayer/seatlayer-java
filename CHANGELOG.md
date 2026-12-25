@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0 (2026-12-25)
+
+- Documentation: the request map of `inventory().holdBestAvailable`, `inventory().bookBestAvailable`
+  and `inventory().blockBestAvailable` can carry `accessibility`: only seats with at least one of
+  these accessibility needs. With `wheelchair`, the companion seat beside the space may be picked
+  too. Version 0.11.0 sends it as well.
+- When too few other seats were free and the pick holds a wheelchair space or a companion seat
+  nobody asked for, the answer has `onlyWheelchairPlacesLeft`.
+
 ## 0.11.0 (2026-12-24)
 
 - New: guest lists. `guests()` has 30 calls that put named guests on an event
