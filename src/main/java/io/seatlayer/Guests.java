@@ -95,7 +95,7 @@ public final class Guests {
      * to clear a value, or for {@code partner} to take the guest back. {@code Map.of} takes no null
      * values; use a {@code HashMap} for them.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param guestId the guest id
@@ -112,7 +112,7 @@ public final class Guests {
     /**
      * Removes a guest: their seats are freed and their link stops.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param guestId the guest id
@@ -124,7 +124,7 @@ public final class Guests {
     /**
      * Gives a guest a new link; the old one stops working.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param guestId the guest id
@@ -197,7 +197,7 @@ public final class Guests {
      * <p>Each of {@code groups} takes {@code group}, {@code seatTypes} and {@code seatsEach}, and
      * optionally {@code opensAt}.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param groups every group rule of the event
@@ -211,7 +211,7 @@ public final class Guests {
     /**
      * Makes a party of guests who choose together.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param params the request body: {@code guestIds} and {@code chooserId}
@@ -224,7 +224,7 @@ public final class Guests {
     /**
      * Lets another person in a party choose.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param partyId the party id
@@ -240,7 +240,7 @@ public final class Guests {
     /**
      * Ends a party; each person then chooses alone.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param partyId the party id
@@ -252,7 +252,7 @@ public final class Guests {
     /**
      * Takes a guest out of a party.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param partyId the party id
@@ -309,7 +309,7 @@ public final class Guests {
     /**
      * Frees a guest's seats, so they choose again.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param guestId the guest id
@@ -322,7 +322,7 @@ public final class Guests {
     /**
      * Moves a guest to other seats in one step.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param guestId the guest id
@@ -340,7 +340,7 @@ public final class Guests {
      *
      * <p>Seats the guest already has are kept.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param guestId the guest id
@@ -363,7 +363,7 @@ public final class Guests {
      * {@code q}, {@code changed}, {@code givenByTeam}, {@code inParty}, {@code backInSource} and
      * {@code partner}; {@code changed}, {@code givenByTeam} and {@code inParty} are {@code 1}.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param params the request body: any of {@code guestIds}, {@code filter} and {@code cursor}
@@ -421,7 +421,7 @@ public final class Guests {
      * <p>The secret is returned once. {@code kind} is {@code hook}. {@code check} is
      * {@code signature}, {@code token} or {@code secret}.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param params the request body: {@code kind}, and optionally {@code check}
@@ -441,7 +441,7 @@ public final class Guests {
      * {@code firstName}, {@code lastName}, {@code group}, {@code language}, {@code seatsAllowed},
      * {@code extra} and {@code cancel}.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param sourceId the source id
@@ -456,7 +456,7 @@ public final class Guests {
     /**
      * Stops a source for good; its guests stay on the list.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param sourceId the source id
@@ -482,7 +482,7 @@ public final class Guests {
      *
      * <p>The secret is returned once.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param sourceId the source id

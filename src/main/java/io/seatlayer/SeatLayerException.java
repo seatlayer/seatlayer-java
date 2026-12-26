@@ -20,6 +20,7 @@ public class SeatLayerException extends RuntimeException {
     private final String code;
     private final transient Map<String, Object> body;
     private final String requestId;
+    private String idempotencyKey;
 
     SeatLayerException(int status, String code, Map<String, Object> body, String requestId, String message) {
         super(message);
@@ -47,6 +48,18 @@ public class SeatLayerException extends RuntimeException {
     /** Correlation id from {@code X-Request-ID}. Quote it in support requests. */
     public String requestId() {
         return requestId;
+    }
+
+    /**
+     * The key the failed call carried, or {@code null} when it was not one the API replays. Send
+     * the same call with this key to finish it: the API does it at most once.
+     */
+    public String idempotencyKey() {
+        return idempotencyKey;
+    }
+
+    void setIdempotencyKey(String value) {
+        this.idempotencyKey = value;
     }
 
     static SeatLayerException fromResponse(

@@ -68,7 +68,7 @@ public final class Channels {
     /**
      * Changes a channel's name, access, prices or closing time.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param channelId the channel id

@@ -997,7 +997,7 @@ public final class Seasons {
     /**
      * Emails a Season order's tickets again, to the address on the order.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param seasonKey the Season key
      * @param orderId the order id
@@ -1010,7 +1010,7 @@ public final class Seasons {
     /**
      * Emails a Season order's tickets again.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param seasonKey the Season key
      * @param orderId the order id
@@ -1049,7 +1049,7 @@ public final class Seasons {
     /**
      * Makes a new renewal link for one holder; the old link stops working.
      *
-     * <p>Single attempt, never retried automatically: the new link is shown once.
+     * <p>Single attempt: the new link is shown once.
      *
      * @param seasonKey the Season key
      * @param offerId the renewal offer id
@@ -1104,7 +1104,7 @@ public final class Seasons {
     /**
      * Sends one holder a new renewal invitation.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param seasonKey the Season key
      * @param offerId the renewal offer id

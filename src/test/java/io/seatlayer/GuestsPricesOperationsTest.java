@@ -44,10 +44,11 @@ final class GuestsPricesOperationsTest {
         Deque<SeatLayerHttpClient.Response> queue = new ArrayDeque<>(List.of(responses));
         return SeatLayer.builder()
                 .secretKey("sk_test_abc")
-                .transport((method, url, headers, requestBody) -> {
+                .transport((method, url, headers, requestBody, limit) -> {
                     calls.add(new Call(method, url, Map.copyOf(headers), requestBody));
                     return queue.remove();
                 })
+                .sleeper(seconds -> { })
                 .build();
     }
 
@@ -620,7 +621,13 @@ final class GuestsPricesOperationsTest {
         assertEquals(
                 ordered(want.request()),
                 ordered(sent.method() + " " + sent.url().substring(BASE.length())));
-        assertEquals(body, sent.body() == null ? null : Json.read(sent.body()));
+        Map<String, Object> sentBody =
+                sent.body() == null ? null : new HashMap<>((Map<String, Object>) Json.read(sent.body()));
+        if (sentBody != null) {
+            // A hold's own key is another one in every call.
+            sentBody.remove("idempotencyKey");
+        }
+        assertEquals(body, sentBody);
         assertEquals(want.key(), sent.headers().get("Idempotency-Key"));
     }
 

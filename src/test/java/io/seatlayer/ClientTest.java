@@ -37,7 +37,7 @@ class ClientTest {
         return SeatLayer.builder()
                 .secretKey("sk_test_abc")
                 .maxRetries(maxRetries)
-                .transport((method, url, headers, body) -> {
+                .transport((method, url, headers, body, limit) -> {
                     calls.add(new Recorded(method, url, Map.copyOf(headers), body));
                     if (queue.isEmpty()) {
                         throw new AssertionError("more requests than queued responses");
@@ -45,6 +45,7 @@ class ClientTest {
                     Stub next = queue.poll();
                     return new SeatLayerHttpClient.Response(next.status(), next.body(), next.headers());
                 })
+                .sleeper(seconds -> { })
                 .build();
     }
 
@@ -380,20 +381,20 @@ class ClientTest {
         @DisplayName("ticket-release mutations are single-attempt")
         void ticketReleaseMutationsAreSingleAttempt() {
             SeatLayer updater = client(List.of(
-                    new Stub(429, "{\"error\":\"rate_limited\"}", Map.of("retry-after", "0"))));
+                    Stub.of(503, "{\"error\":\"unavailable\"}")));
             Map<String, Object> release = new LinkedHashMap<>();
             release.put("name", "Early bird");
             release.put("price", 18);
             assertThrows(
-                    SeatLayerRateLimitException.class,
+                    SeatLayerException.class,
                     () -> updater.events().updateTicketReleases("ev_1", List.of(release)));
             assertEquals(1, calls.size());
             assertNull(call(0).headers().get("Idempotency-Key"));
 
             SeatLayer closer = client(List.of(
-                    new Stub(429, "{\"error\":\"rate_limited\"}", Map.of("retry-after", "0"))));
+                    Stub.of(503, "{\"error\":\"unavailable\"}")));
             assertThrows(
-                    SeatLayerRateLimitException.class,
+                    SeatLayerException.class,
                     () -> closer.events().closeTicketRelease("ev_1", "rel_123456789abc"));
             assertEquals(1, calls.size());
             assertNull(call(0).headers().get("Idempotency-Key"));
@@ -416,10 +417,10 @@ class ClientTest {
         @DisplayName("booking is single-attempt and does not generate an idempotency key")
         void bookingIsSingleAttempt() {
             SeatLayer sdk = client(List.of(
-                    new Stub(429, "{\"error\":\"rate_limited\"}", Map.of("retry-after", "0"))));
+                    Stub.of(503, "{\"error\":\"unavailable\"}")));
 
             assertThrows(
-                    SeatLayerRateLimitException.class,
+                    SeatLayerException.class,
                     () -> sdk.inventory().bookBestAvailable("ev_1", 2, "order-42"));
             assertEquals(1, calls.size());
             assertNull(call(0).headers().get("Idempotency-Key"));
@@ -429,10 +430,10 @@ class ClientTest {
         @DisplayName("a supplied key on unsupported booking is forwarded without enabling retries")
         void unsupportedExplicitKeyDoesNotEnableRetries() {
             SeatLayer sdk = client(List.of(
-                    new Stub(429, "{\"error\":\"rate_limited\"}", Map.of("retry-after", "0"))));
+                    Stub.of(503, "{\"error\":\"unavailable\"}")));
 
             assertThrows(
-                    SeatLayerRateLimitException.class,
+                    SeatLayerException.class,
                     () -> sdk.inventory()
                             .bookBestAvailable("ev_1", 2, "order-42", null, null, "retry-me"));
             assertEquals(1, calls.size());
@@ -443,10 +444,10 @@ class ClientTest {
         @DisplayName("a raw mutation is single-attempt and has no generated idempotency key")
         void rawMutationIsSingleAttempt() {
             SeatLayer sdk = client(List.of(
-                    new Stub(429, "{\"error\":\"rate_limited\"}", Map.of("retry-after", "0"))));
+                    Stub.of(503, "{\"error\":\"unavailable\"}")));
 
             assertThrows(
-                    SeatLayerRateLimitException.class,
+                    SeatLayerException.class,
                     () -> sdk.request("POST", "/v1/future-mutation", null, Map.of("value", 1)));
             assertEquals(1, calls.size());
             assertNull(call(0).headers().get("Idempotency-Key"));

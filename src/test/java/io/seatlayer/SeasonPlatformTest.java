@@ -31,10 +31,11 @@ final class SeasonPlatformTest {
     private SeatLayer client(String responseBody) {
         return SeatLayer.builder()
                 .secretKey("sk_test_abc")
-                .transport((method, url, headers, requestBody) -> {
+                .transport((method, url, headers, requestBody, limit) -> {
                     calls.add(new Call(method, url, Map.copyOf(headers), requestBody));
                     return new SeatLayerHttpClient.Response(200, responseBody, Map.of());
                 })
+                .sleeper(seconds -> { })
                 .build();
     }
 
@@ -43,14 +44,19 @@ final class SeasonPlatformTest {
         Deque<SeatLayerHttpClient.Response> queue = new ArrayDeque<>(responses);
         return SeatLayer.builder()
                 .secretKey("sk_test_abc")
-                .transport((method, url, headers, requestBody) -> {
+                .transport((method, url, headers, requestBody, limit) -> {
                     calls.add(new Call(method, url, Map.copyOf(headers), requestBody));
                     if (queue.isEmpty()) {
                         throw new AssertionError("more requests than queued responses");
                     }
                     return queue.poll();
                 })
+                .sleeper(seconds -> { })
                 .build();
+    }
+
+    private static SeatLayerHttpClient.Response unavailable() {
+        return new SeatLayerHttpClient.Response(503, "{\"error\":\"unavailable\"}", Map.of());
     }
 
     private static SeatLayerHttpClient.Response rateLimited() {
@@ -617,50 +623,50 @@ final class SeasonPlatformTest {
 
     @Test
     void unsupportedAndDomainExactOperationsAreSingleAttempt() {
-        SeatLayer resend = client(List.of(rateLimited()));
+        SeatLayer resend = client(List.of(unavailable()));
         assertThrows(
-                SeatLayerRateLimitException.class,
+                SeatLayerException.class,
                 () -> resend.orders().resendEventOrderTickets("ev_1", "ord_1"));
         assertEquals(1, calls.size());
         assertNull(calls.get(0).headers().get("Idempotency-Key"));
 
         calls.clear();
-        SeatLayer rotate = client(List.of(rateLimited()));
+        SeatLayer rotate = client(List.of(unavailable()));
         assertThrows(
-                SeatLayerRateLimitException.class,
+                SeatLayerException.class,
                 () -> rotate.seasons().rotateSeasonRenewalOfferLink("sea_1", "offer_1"));
         assertEquals(1, calls.size());
         assertNull(calls.get(0).headers().get("Idempotency-Key"));
 
         calls.clear();
-        SeatLayer discount = client(List.of(rateLimited()));
+        SeatLayer discount = client(List.of(unavailable()));
         assertThrows(
-                SeatLayerRateLimitException.class,
+                SeatLayerException.class,
                 () -> discount.events().createEventDiscountCode(
                         "ev_1", Map.of("code", "EARLY", "kind", "percent", "percent", 10)));
         assertEquals(1, calls.size());
         assertNull(calls.get(0).headers().get("Idempotency-Key"));
 
         calls.clear();
-        SeatLayer transfer = client(List.of(rateLimited()));
+        SeatLayer transfer = client(List.of(unavailable()));
         assertThrows(
-                SeatLayerRateLimitException.class,
+                SeatLayerException.class,
                 () -> transfer.holders().acceptHolderTransfer("holder_1", "tr_1"));
         assertEquals(1, calls.size());
         assertNull(calls.get(0).headers().get("Idempotency-Key"));
 
         calls.clear();
-        SeatLayer intent = client(List.of(rateLimited()));
+        SeatLayer intent = client(List.of(unavailable()));
         assertThrows(
-                SeatLayerRateLimitException.class,
+                SeatLayerException.class,
                 () -> intent.seasons().createSeasonRenewalIntent("sea_1", "offer_1"));
         assertEquals(1, calls.size());
         assertNull(calls.get(0).headers().get("Idempotency-Key"));
 
         calls.clear();
-        SeatLayer decline = client(List.of(rateLimited()));
+        SeatLayer decline = client(List.of(unavailable()));
         assertThrows(
-                SeatLayerRateLimitException.class,
+                SeatLayerException.class,
                 () -> decline.holders().declineHolderRenewalOffer(
                         "holder_1", "offer_1", Map.of("reason", "Moving away")));
         assertEquals(1, calls.size());

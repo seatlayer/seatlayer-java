@@ -22,7 +22,7 @@ final class SeasonTest {
         List<Call> calls = new ArrayList<>();
         SeatLayer sdk = SeatLayer.builder()
                 .secretKey("sk_test_abc")
-                .transport((method, url, headers, requestBody) -> {
+                .transport((method, url, headers, requestBody, limit) -> {
                     calls.add(new Call(method, url, Map.copyOf(headers), requestBody));
                     return new SeatLayerHttpClient.Response(200, "{}", Map.of());
                 })
@@ -308,7 +308,7 @@ final class SeasonTest {
         List<Call> calls = new ArrayList<>();
         SeatLayer sdk = SeatLayer.builder()
                 .secretKey("sk_test_abc")
-                .transport((method, url, headers, requestBody) -> {
+                .transport((method, url, headers, requestBody, limit) -> {
                     calls.add(new Call(method, url, Map.copyOf(headers), requestBody));
                     return new SeatLayerHttpClient.Response(200, "{}", Map.of());
                 })
@@ -372,7 +372,7 @@ final class SeasonTest {
         List<Call> calls = new ArrayList<>();
         SeatLayer sdk = SeatLayer.builder()
                 .secretKey("sk_test_abc")
-                .transport((method, url, headers, requestBody) -> {
+                .transport((method, url, headers, requestBody, limit) -> {
                     calls.add(new Call(method, url, Map.copyOf(headers), requestBody));
                     return responses.remove(0);
                 })
@@ -411,7 +411,7 @@ final class SeasonTest {
         List<Call> calls = new ArrayList<>();
         SeatLayer sdk = SeatLayer.builder()
                 .secretKey("sk_test_abc")
-                .transport((method, url, headers, requestBody) -> {
+                .transport((method, url, headers, requestBody, limit) -> {
                     calls.add(new Call(method, url, Map.copyOf(headers), requestBody));
                     return new SeatLayerHttpClient.Response(
                             422,

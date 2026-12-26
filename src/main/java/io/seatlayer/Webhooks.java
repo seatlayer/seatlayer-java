@@ -40,7 +40,7 @@ public final class Webhooks {
      * <p>This is {@code verifyWebhook} in the API reference. {@link Webhook} has the methods that
      * check a delivery's signature.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param webhookId the webhook id
      * @return the decoded response
@@ -54,7 +54,7 @@ public final class Webhooks {
      *
      * <p>The new secret is returned once; the webhook and its history stay as they are.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param webhookId the webhook id
      * @return the decoded response
@@ -77,7 +77,7 @@ public final class Webhooks {
     /**
      * Sends one stored delivery again, to its own webhook only.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param webhookId the webhook id
      * @param deliveryId the delivery id

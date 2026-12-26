@@ -85,7 +85,7 @@ public final class PerformanceGroups {
      * {@code null} for {@code externalRef} or {@code checkoutMode} to clear it. {@code Map.of}
      * takes no null values; use a {@code HashMap} for them.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param performanceGroupKey the performance group key
      * @param params the request body: {@code expectedRevision}, and optionally {@code name},

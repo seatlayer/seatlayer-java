@@ -39,12 +39,12 @@ view from each seat (3D for venues up to 60,000 seats; the 2D map benchmarked at
 <dependency>
   <groupId>io.seatlayer</groupId>
   <artifactId>seatlayer-java</artifactId>
-  <version>0.12.0</version>
+  <version>0.13.0</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'io.seatlayer:seatlayer-java:0.12.0'
+implementation 'io.seatlayer:seatlayer-java:0.13.0'
 ```
 
 Published on Maven Central as `io.seatlayer:seatlayer-java`, so no
@@ -127,7 +127,7 @@ Map<String, Object> created = seatlayer.seasons().createSeason(Map.of(
 
 A `202` answer means the work was accepted and is still running: keep the returned
 operation id and poll `retrieveSeasonLifecycle()` until it finishes. Bookings,
-cancellations and renewal commits are sent once and never retried by the SDK, so
+cancellations and renewal commits are sent once by the SDK, so
 give each one your own stable id; sending the same id again is safe. A buyer session is sent once too, and repeating it is not safe: if its answer is lost, revoke
 what was created and create one new session.
 
@@ -469,9 +469,35 @@ support requests. All are unchecked, so they do not force `throws` clauses throu
 
 ## Reliability
 
-**Retries and idempotency.** Reads (`GET`/`HEAD`) retry connection failures, 408, 429 and 5xx with
-exponential backoff and full jitter; `Retry-After` wins when the server sends it. Forty-nine
-mutations use exact header replay:
+**When the API is slow or away.** The SDK sends a call again after a dropped connection, a time-out,
+and a 408, 429 or 5xx answer. By default it sends it up to five times and waits about 0.5, 1, 2 and
+4 seconds in between, or as long as `Retry-After` says (up to 60 seconds after a 429, up to 10 after
+other answers). The first try of a read gets 5 seconds, because a server that is just starting can
+keep one request waiting while it answers the next one at once. Every other try gets `timeout`, and
+the whole call `totalTimeout`. Only the wait a 429 asks for may go past the default total; a total
+you set yourself is never passed.
+
+**What is safe to send again.**
+
+| Call | After a lost answer or a 5xx |
+| --- | --- |
+| Reads | Sent again |
+| The 49 changes with exact header replay (below), refunds among them | Sent again with the same `Idempotency-Key`. While the first try is still running, the SDK waits for its answer |
+| `inventory().hold`, `inventory().holdBestAvailable` | Sent again with a key made for that call, so you get the hold the first try made. A hold with `replaceHoldId` is sent once |
+| `inventory().book`, `inventory().bookLabels`, `inventory().boxOfficeBook` | Sent again: one `bookingRef` books each seat once |
+| `inventory().release` | Sent again |
+| Every other change, and `request` with a change | Sent once |
+
+A change that is sent once still goes out again when it never reached the API (the connection was
+refused) and after a 429, because the API did nothing in both cases.
+
+**When every try fails.** You get the last failure: a `SeatLayerException` with the API's `status()`
+and `code()`, or a `SeatLayerConnectionException` when there was no usable answer. After a
+`SeatLayerConnectionException` or a 5xx the change may still have been made. For the 49 changes the
+error has `idempotencyKey()`: send the same call with that key to finish it. For a booking send the
+same `bookingRef` again. For any other change, read the state first.
+
+**Exact header replay.** Forty-nine mutations use it:
 
 - `charts().create`, `charts().copy`, `templates().instantiateTemplate`, `events().create`,
   `workspaces().create`, and `performanceGroups().create`
@@ -492,28 +518,24 @@ mutations use exact header replay:
   `guests().sendEventGuestLinks`, `guests().remindEventGuests`, and
   `guests().giveEventGuestsToPartner`
 
-They generate an `Idempotency-Key` when absent and reuse that key across every attempt. Overloads
+They generate an `Idempotency-Key` when absent and send that key on every try. Overloads
 that accept a key let you provide a stable provisioning key instead; pass `null` to have one
 generated.
-
-All remaining SDK mutations are single-attempt: holds, bookings, lifecycle changes, channel
-changes, show-once secret creation, ticket and renewal emails, renewal links, discount codes,
-event checkout, gateway, fee and sales changes, and raw requests. Some have a server-side domain idempotency
-contract, but the SDK does not retry them automatically. Reconcile bookings with their required
-`bookingRef`; never retry an unknown booking outcome as though the transport had made it safe.
 
 ```java
 SeatLayer.builder()
     .secretKey(System.getenv("SEATLAYER_SECRET_KEY"))
-    .maxRetries(3)                        // total attempts
-    .timeout(Duration.ofSeconds(30))      // per attempt
+    .maxRetries(5)                           // the most times one call is sent; 1 turns repeats off
+    .timeout(Duration.ofSeconds(30))         // one try
+    .totalTimeout(Duration.ofSeconds(60))    // the whole call, with every try and wait
     .build();
 ```
 
 ## Escape hatch
 
-For surface this SDK does not wrap yet. Raw reads retain read retries; raw mutations use the same
-auth and error mapping but are sent once and never receive an automatically generated key:
+For surface this SDK does not wrap yet. Raw calls use the same auth and error mapping. Raw reads are
+sent again like any read. Raw changes are sent once, because the SDK cannot know that an unknown
+operation is safe to repeat:
 
 ```java
 seatlayer.request("POST", "/v1/events/ev_1/some-new-route", null, Map.of("qty", 2));
