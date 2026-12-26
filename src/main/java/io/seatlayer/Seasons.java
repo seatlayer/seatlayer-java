@@ -278,17 +278,43 @@ public final class Seasons {
         return http.get(path(seasonKey, "/holds/" + encode(operationId)));
     }
 
+    /**
+     * Books a held season seat after your payment.
+     *
+     * <p>{@code bookActionId} names the booking, so the SDK sends it again after a lost answer: it
+     * is made once.
+     *
+     * @param seasonKey the Season key
+     * @param operationId the hold operation id
+     * @param bookActionId your id for this booking
+     * @param bookingRef your order reference
+     * @return the decoded response
+     */
     public Map<String, Object> bookSeasonHold(
             String seasonKey, String operationId, String bookActionId, String bookingRef) {
-        return http.post(
+        return http.postSafeToRepeat(
                 path(seasonKey, "/holds/" + encode(operationId) + "/book"),
-                body("bookActionId", bookActionId, "bookingRef", bookingRef));
+                body("bookActionId", bookActionId, "bookingRef", bookingRef),
+                null).body();
     }
 
     public Map<String, Object> retrieveSeasonBooking(String seasonKey, String actionId) {
         return http.get(path(seasonKey, "/bookings/" + encode(actionId)));
     }
 
+    /**
+     * Cancels a season booking.
+     *
+     * <p>{@code cancelActionId} names the cancel, so the SDK sends it again after a lost answer.
+     *
+     * @param seasonKey the Season key
+     * @param actionId the booking's action id
+     * @param cancelActionId your id for this cancel
+     * @param bookingRef the booking's order reference
+     * @param planActivationId the published plan the booking belongs to
+     * @param rightDisposition {@code preserve} or {@code release}
+     * @return the decoded response
+     */
     public Map<String, Object> cancelSeasonBooking(
             String seasonKey,
             String actionId,
@@ -296,13 +322,14 @@ public final class Seasons {
             String bookingRef,
             String planActivationId,
             String rightDisposition) {
-        return http.post(
+        return http.postSafeToRepeat(
                 path(seasonKey, "/bookings/" + encode(actionId) + "/cancel"),
                 body(
                         "cancelActionId", cancelActionId,
                         "bookingRef", bookingRef,
                         "planActivationId", planActivationId,
-                        "rightDisposition", rightDisposition));
+                        "rightDisposition", rightDisposition),
+                null).body();
     }
 
     public Map<String, Object> validateSeasonBuyerRehearsal(String seasonKey) {
@@ -411,6 +438,20 @@ public final class Seasons {
         return http.get(path(seasonKey, "/renewal-offers/" + encode(offerId) + "/inspect"));
     }
 
+    /**
+     * Renews after your own payment.
+     *
+     * <p>{@code commitActionId} names the renewal, so the SDK sends it again after a lost answer: it
+     * is made once.
+     *
+     * @param seasonKey the Season key
+     * @param offerId the renewal offer id
+     * @param commitActionId your id for this renewal
+     * @param orderRef your order id
+     * @param bookingRef your booking reference
+     * @param planActivationId the published plan of the new season
+     * @return the decoded response
+     */
     public Map<String, Object> commitSeasonRenewalOffer(
             String seasonKey,
             String offerId,
@@ -418,13 +459,14 @@ public final class Seasons {
             String orderRef,
             String bookingRef,
             String planActivationId) {
-        return http.post(
+        return http.postSafeToRepeat(
                 path(seasonKey, "/renewal-offers/" + encode(offerId) + "/commit"),
                 body(
                         "commitActionId", commitActionId,
                         "orderRef", orderRef,
                         "bookingRef", bookingRef,
-                        "planActivationId", planActivationId));
+                        "planActivationId", planActivationId),
+                null).body();
     }
 
     /**

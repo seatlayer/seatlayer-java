@@ -18,6 +18,7 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -332,5 +333,25 @@ class RetryTest {
                 List.of("A-1"), inventory.boxOfficeBook("ev_1", List.of("A-1"), "order-1").get("booked"));
         // Without a lost try the answer is passed on as it is.
         assertEquals(List.of(), inventory.bookLabels("ev_1", List.of("A-1"), "order-1").get("booked"));
+    }
+
+    @Test
+    @DisplayName("a season or run booking goes out again under its action id")
+    void bookingsWithAnActionId() {
+        List<Consumer<SeatLayer>> calls = List.of(
+                sdk -> sdk.seasons().bookSeasonHold("sea_1", "sop_1", "book-1", "order-1"),
+                sdk -> sdk.seasons()
+                        .cancelSeasonBooking("sea_1", "book-1", "cancel-1", "order-1", "pa_1", "release"),
+                sdk -> sdk.seasons()
+                        .commitSeasonRenewalOffer("sea_1", "sro_1", "commit-1", "order-1", "order-1", "pa_1"),
+                sdk -> sdk.performanceGroups().bookHold("pg_1", "pgh_1", "book-1", "order-1"));
+        for (Consumer<SeatLayer> call : calls) {
+            sent.clear();
+            call.accept(play(LOST, Answer.of(503, "{\"error\":\"temporarily_unavailable\"}"), DONE).build());
+
+            assertEquals(3, sent.size());
+            assertEquals(sent.get(0), sent.get(1));
+            assertEquals(sent.get(0), sent.get(2));
+        }
     }
 }

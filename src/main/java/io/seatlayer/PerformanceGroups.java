@@ -162,12 +162,19 @@ public final class PerformanceGroups {
         return http.get(path(performanceGroupKey, "/holds/" + encode(operationId)));
     }
 
-    /** Reuse both stable IDs and poll retrieveBooking while the returned booking is pending. */
+    /**
+     * Books a committed group hold after your payment.
+     *
+     * <p>{@code bookActionId} names the booking, so the SDK sends it again after a lost answer and
+     * it is made once. Keep both ids for a call of your own later, and poll {@code retrieveBooking}
+     * while the returned booking is pending.
+     */
     public Map<String, Object> bookHold(
             String performanceGroupKey, String operationId, String bookActionId, String bookingRef) {
-        return http.post(
+        return http.postSafeToRepeat(
                 path(performanceGroupKey, "/holds/" + encode(operationId) + "/book"),
-                body("bookActionId", bookActionId, "bookingRef", bookingRef));
+                body("bookActionId", bookActionId, "bookingRef", bookingRef),
+                null).body();
     }
 
     public Map<String, Object> retrieveBooking(String performanceGroupKey, String actionId) {
