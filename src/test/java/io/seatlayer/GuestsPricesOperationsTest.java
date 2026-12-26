@@ -547,7 +547,7 @@ final class GuestsPricesOperationsTest {
                         "POST /v1/seasons/se_1/buyer-access-sessions",
                         "{\"allowedOrigin\":\"https://app.example\",\"includePublic\":true,"
                                 + "\"planActivationId\":\"pa_1\",\"purpose\":\"rehearsal\","
-                                + "\"buyerEmail\":\"sarah@example.com\",\"buyerName\":null}",
+                                + "\"buyerEmail\":\"sarah@example.com\",\"buyerName\":null,\"channelIds\":[\"chn_1\"]}",
                         null),
                 new Case("createSeasonAmendment",
                         (sdk, body) -> sdk.seasons().createSeasonAmendment("se_1", body, "amend-1"),

@@ -3,6 +3,8 @@ package io.seatlayer;
 import static io.seatlayer.SeatLayerHttpClient.body;
 import static io.seatlayer.SeatLayerHttpClient.encode;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -251,7 +253,9 @@ public final class Seasons {
      *     optionally {@code expiresInSeconds}, {@code maxQuantity}, {@code buyerRef},
      *     {@code planActivationId} (picks the package when more than one is published),
      *     {@code purpose} ({@code sale}, the default, or {@code rehearsal} to try the sale before it
-     *     opens), and {@code buyerEmail} and {@code buyerName} (prefill SeatLayer checkout)
+     *     opens), {@code buyerEmail} and {@code buyerName} (prefill SeatLayer checkout), and
+     *     {@code channelIds} (the Season channels this buyer may take seats from, up to 20, each with
+     *     {@code accessIntent} {@code server}; {@code includePublic} may be false only beside it)
      * @return the decoded response
      */
     public Map<String, Object> createSeasonBuyerAccessSession(
@@ -847,6 +851,142 @@ public final class Seasons {
     public Map<String, Object> replaceSeasonTables(
             String seasonKey, Map<String, Object> params, String idempotencyKey) {
         return http.mutationWithHeaderReplay("PUT", path(seasonKey, "/tables"), params, idempotencyKey);
+    }
+
+    /**
+     * Lists the Season's sales channels, with what each keeps, sold and earned.
+     *
+     * @param seasonKey the Season key
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonChannels(String seasonKey) {
+        return http.get(path(seasonKey, "/channels"));
+    }
+
+    /**
+     * Creates a Season sales channel: the same seats kept on every date.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param seasonKey the Season key
+     * @param params the request body: {@code name}, and optionally {@code accessIntent} ({@code
+     *     hosted_link}, {@code internal}, {@code server} or {@code none}) and {@code releaseAt} (when
+     *     its free seats go back to Public sale, in epoch milliseconds)
+     * @param idempotencyKey a stable key, or {@code null} to generate one
+     * @return the decoded response
+     */
+    public Map<String, Object> createSeasonChannel(
+            String seasonKey, Map<String, Object> params, String idempotencyKey) {
+        return http.mutationWithHeaderReplay("POST", path(seasonKey, "/channels"), params, idempotencyKey);
+    }
+
+    /**
+     * Changes a Season channel. A null {@code releaseAt} keeps its seats until you give them back.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @param params the fields to change: {@code name}, {@code accessIntent}, {@code releaseAt}
+     * @return the decoded response
+     */
+    public Map<String, Object> updateSeasonChannel(
+            String seasonKey, String channelId, Map<String, Object> params) {
+        return http.patch(channelPath(seasonKey, channelId, ""), params);
+    }
+
+    /**
+     * Lists the seat labels of each channel. Seats on Public sale are not in it.
+     *
+     * @param seasonKey the Season key
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonChannelSeats(String seasonKey) {
+        return http.get(path(seasonKey, "/channels/seats"));
+    }
+
+    /**
+     * Gives seats to a channel on every date, up to 5,000 a call. {@code refused} in the answer names
+     * each seat that stayed where it was.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel that gets the seats, or {@code null} for Public sale
+     * @param labels the seat labels
+     * @return the decoded response
+     */
+    public Map<String, Object> updateSeasonChannelAssignments(
+            String seasonKey, String channelId, List<String> labels) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("channelId", channelId);
+        body.put("labels", labels);
+        return http.post(path(seasonKey, "/channels/assignments"), body);
+    }
+
+    /**
+     * Gives a channel's free seats back to Public sale on every date now. The channel stays.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @return the decoded response
+     */
+    public Map<String, Object> giveBackSeasonChannelSeats(String seasonKey, String channelId) {
+        return http.post(channelPath(seasonKey, channelId, "/give-back"));
+    }
+
+    /**
+     * Ends a channel: its private links stop at once and its free seats go back to Public sale.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @return the decoded response
+     */
+    public Map<String, Object> archiveSeasonChannel(String seasonKey, String channelId) {
+        return http.post(channelPath(seasonKey, channelId, "/archive"));
+    }
+
+    /**
+     * Creates a private link that sells the channel's seats. The {@code url} appears once: store it at
+     * once. This call is sent once.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @param params the request body, which may be empty: {@code label}, {@code includePublic}, {@code
+     *     expiresAt}, {@code maxRedemptions}, {@code maxQuantity}, {@code sessionTtlSeconds}, {@code
+     *     reason}
+     * @return the decoded response
+     */
+    public Map<String, Object> createSeasonAccessLink(
+            String seasonKey, String channelId, Map<String, Object> params) {
+        return http.post(channelPath(seasonKey, channelId, "/access-links"), params);
+    }
+
+    /**
+     * Lists a channel's private links. Never the address itself.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonAccessLinks(String seasonKey, String channelId) {
+        return http.get(channelPath(seasonKey, channelId, "/access-links"));
+    }
+
+    /**
+     * Turns a private link off.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @param linkId the link id
+     * @param endActiveSessions true also ends the visits of buyers who opened it before
+     * @return the decoded response
+     */
+    public Map<String, Object> revokeSeasonAccessLink(
+            String seasonKey, String channelId, String linkId, boolean endActiveSessions) {
+        return http.delete(
+                channelPath(seasonKey, channelId, "/access-links/" + encode(linkId)),
+                body("endActiveSessions", endActiveSessions ? "1" : null));
+    }
+
+    private static String channelPath(String seasonKey, String channelId, String suffix) {
+        return path(seasonKey, "/channels/" + encode(channelId) + suffix);
     }
 
     /**
