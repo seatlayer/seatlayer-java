@@ -129,7 +129,9 @@ public final class Sessions {
      *
      * <p>Name the workspace and the chart by SeatLayer's ids, or by your own with {@code workspace}
      * and {@code chart}, each a map with {@code externalRef} and an optional {@code name}: the
-     * first call with a new id makes them.
+     * first call with a new id makes them. {@code person}, a map with {@code externalRef}, says who
+     * the session is for, by your own id, never a name or an email address. Copilot shows only
+     * with it.
      *
      * @param params the request body: {@code workspaceId} or {@code workspace}, {@code chartId} or
      *     {@code chart}, and {@code allowedOrigin}, and optionally {@code authority}, {@code canPublish}, {@code mode},

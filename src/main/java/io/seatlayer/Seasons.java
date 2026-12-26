@@ -824,6 +824,32 @@ public final class Seasons {
     }
 
     /**
+     * Lists the floor plan's whole tables by category and which of them the Season sells.
+     *
+     * @param seasonKey the Season key
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonTables(String seasonKey) {
+        return http.get(path(seasonKey, "/tables"));
+    }
+
+    /**
+     * Chooses the categories whose whole tables a Season sells. An empty list keeps every whole
+     * table for single tickets.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param seasonKey the Season key
+     * @param params the request body: {@code categoryKeys}
+     * @param idempotencyKey a stable key, or {@code null} to generate one
+     * @return the decoded response
+     */
+    public Map<String, Object> replaceSeasonTables(
+            String seasonKey, Map<String, Object> params, String idempotencyKey) {
+        return http.mutationWithHeaderReplay("PUT", path(seasonKey, "/tables"), params, idempotencyKey);
+    }
+
+    /**
      * Lists every package price table for the Season. Each price carries its
      * {@code priceTypeKey} and {@code priceTypeLabel}.
      *

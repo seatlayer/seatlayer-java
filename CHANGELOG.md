@@ -26,8 +26,11 @@
   `bookingRef` had booked.
 - New: `seasons().listSeasonStandingAreas` and `seasons().replaceSeasonStandingAreas` choose the
   standing areas a season sells, and how many places in each.
+- New: `seasons().listSeasonTables` and `seasons().replaceSeasonTables` choose the categories whose
+  whole tables a season sells. A holder import row takes the guests of each table.
 - New: `sessions().createDesignerSession` takes `workspace` and `chart`: your own ids for the
-  workspace and the chart. The first call with a new id makes them.
+  workspace and the chart. The first call with a new id makes them. `person` says who the session is
+  for, by your own id.
 
 ## 0.12.0 (2026-12-25)
 
