@@ -796,6 +796,34 @@ public final class Seasons {
     }
 
     /**
+     * Lists the floor plan's standing areas and which of them the Season sells.
+     *
+     * @param seasonKey the Season key
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonStandingAreas(String seasonKey) {
+        return http.get(path(seasonKey, "/standing-areas"));
+    }
+
+    /**
+     * Chooses the standing areas a Season sells. An area left out stops selling for the Season;
+     * places already sold stay sold.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param seasonKey the Season key
+     * @param params the request body: {@code areas}, each with its {@code areaId} and an optional
+     *     {@code maxPlaces}, the most places the Season may sell there
+     * @param idempotencyKey a stable key, or {@code null} to generate one
+     * @return the decoded response
+     */
+    public Map<String, Object> replaceSeasonStandingAreas(
+            String seasonKey, Map<String, Object> params, String idempotencyKey) {
+        return http.mutationWithHeaderReplay(
+                "PUT", path(seasonKey, "/standing-areas"), params, idempotencyKey);
+    }
+
+    /**
      * Lists every package price table for the Season. Each price carries its
      * {@code priceTypeKey} and {@code priceTypeLabel}.
      *

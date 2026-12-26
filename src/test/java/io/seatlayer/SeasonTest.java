@@ -18,7 +18,7 @@ final class SeasonTest {
     }
 
     @Test
-    void mapsAll90SeasonOperationsAndReplayClasses() {
+    void mapsAll92SeasonOperationsAndReplayClasses() {
         List<Call> calls = new ArrayList<>();
         SeatLayer sdk = SeatLayer.builder()
                 .secretKey("sk_test_abc")
@@ -137,8 +137,11 @@ final class SeasonTest {
         seasons.releaseSeasonBlock(key, Map.of(
                 "expectedRevision", 7, "scope", Map.of("all", true), "eventKeys", List.of("ev/1"),
                 "at", "2026-12-01T10:00:00Z", "reason", "Unsold"), null);
+        seasons.listSeasonStandingAreas(key);
+        seasons.replaceSeasonStandingAreas(key, Map.of("areas", List.of(
+                Map.of("areaId", "north", "maxPlaces", 250), Map.of("areaId", "south"))), "areas-1");
 
-        assertEquals(90, calls.size());
+        assertEquals(92, calls.size());
         assertEquals("{}", holdersCsv);
         assertEquals("{}", ordersCsv);
         assertNull(calls.get(26).body());
@@ -218,7 +221,9 @@ final class SeasonTest {
                 "POST /v1/seasons/sea%2Fa/renewal-offers/release-lapsed",
                 "POST /v1/seasons/sea%2Fa/block",
                 "GET /v1/seasons/sea%2Fa/block",
-                "POST /v1/seasons/sea%2Fa/block/release");
+                "POST /v1/seasons/sea%2Fa/block/release",
+                "GET /v1/seasons/sea%2Fa/standing-areas",
+                "PUT /v1/seasons/sea%2Fa/standing-areas");
         List<String> actual = calls.stream()
                 .map(call -> call.method() + " " + call.url().substring("https://api.seatlayer.io".length()))
                 .toList();
@@ -226,7 +231,7 @@ final class SeasonTest {
 
         List<Integer> replayIndexes = List.of(
                 2, 4, 5, 10, 18, 27, 29, 38,
-                48, 50, 51, 52, 53, 54, 55, 56, 58, 60, 61, 62, 66, 67, 68, 80, 85, 86, 87, 89);
+                48, 50, 51, 52, 53, 54, 55, 56, 58, 60, 61, 62, 66, 67, 68, 80, 85, 86, 87, 89, 91);
         for (int index = 0; index < calls.size(); index++) {
             if (replayIndexes.contains(index)) {
                 assertTrue(calls.get(index).headers().containsKey("Idempotency-Key"));
@@ -241,6 +246,7 @@ final class SeasonTest {
         assertEquals("renew-1", calls.get(85).headers().get("Idempotency-Key"));
         assertEquals("release-lapsed-1", calls.get(86).headers().get("Idempotency-Key"));
         assertEquals("block-1", calls.get(87).headers().get("Idempotency-Key"));
+        assertEquals("areas-1", calls.get(91).headers().get("Idempotency-Key"));
 
         // JSON bodies of the 39 operations added after the first 48, in call order; null means no body.
         List<String> addedBodies = Arrays.asList(
