@@ -34,7 +34,7 @@ import java.util.zip.GZIPInputStream;
 final class SeatLayerHttpClient {
 
     /** This package's version, sent in the User-Agent. A test keeps it equal to pom.xml. */
-    static final String VERSION = "0.14.0";
+    static final String VERSION = "1.0.0";
 
     static final String DEFAULT_BASE_URL = "https://api.seatlayer.io";
     static final int DEFAULT_MAX_RETRIES = 5;

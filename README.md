@@ -39,18 +39,28 @@ view from each seat (3D for venues up to 60,000 seats; the 2D map benchmarked at
 <dependency>
   <groupId>io.seatlayer</groupId>
   <artifactId>seatlayer-java</artifactId>
-  <version>0.14.0</version>
+  <version>1.0.0</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'io.seatlayer:seatlayer-java:0.14.0'
+implementation 'io.seatlayer:seatlayer-java:1.0.0'
 ```
 
 Published on Maven Central as `io.seatlayer:seatlayer-java`, so no
 extra repository declaration is needed. Requires Java 17 or newer. **Zero runtime dependencies**: the SDK uses
 `java.net.http.HttpClient` and `javax.crypto.Mac` from the JDK plus a small hand-written JSON
 codec, so it never forces a Jackson or OkHttp version on an application that already has one.
+
+### Versions
+
+From 1.0.0 on, a 1.x update can add calls, options and answer fields, but it never removes or
+renames one, so your code keeps working. An update may drop a Java version that its makers no longer
+support.
+
+**Coming from 0.x?** Set the version to `1.0.0`. The
+[changelog](https://github.com/seatlayer/seatlayer-java/blob/main/CHANGELOG.md) says what to check
+in your code.
 
 ## Quick start
 

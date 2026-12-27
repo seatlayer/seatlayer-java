@@ -1,7 +1,12 @@
 # Changelog
 
-## 0.14.0 (unreleased)
+## 1.0.0 (unreleased)
 
+- The first stable version. From here on, a 1.x update can add calls, options and answer fields,
+  but it never removes or renames one.
+- Coming from 0.11.0, your code needs no change. This version has everything the other SeatLayer
+  server SDKs got in 0.12.0 and 0.13.0. From an older version, read the notes of the versions in
+  between.
 - New: ten calls for the sales channels of a season, which keep the same seats on every date for
   members, a sponsor or your own shop. `seasons().createSeasonChannel` makes one,
   `seasons().updateSeasonChannelAssignments` gives it seats, and `seasons().createSeasonAccessLink`
@@ -9,9 +14,6 @@
   link.
 - New: `seasons().createSeasonBuyerAccessSession` takes `channelIds`, the season channels a buyer
   may take seats from.
-
-## 0.13.0 (unreleased)
-
 - Stronger when the API is slow or away for a moment. A call is sent up to five times (was three),
   about 0.5, 1, 2 and 4 seconds apart (was much closer), so an outage of a few seconds no longer
   reaches your code.
@@ -41,9 +43,6 @@
 - New: `sessions().createDesignerSession` takes `workspace` and `chart`: your own ids for the
   workspace and the chart. The first call with a new id makes them. `person` says who the session is
   for, by your own id.
-
-## 0.12.0 (2026-12-25)
-
 - Documentation: the request map of `inventory().holdBestAvailable`, `inventory().bookBestAvailable`
   and `inventory().blockBestAvailable` can carry `accessibility`: only seats with at least one of
   these accessibility needs. With `wheelchair`, the companion seat beside the space may be picked
