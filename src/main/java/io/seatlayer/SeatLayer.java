@@ -2,6 +2,7 @@ package io.seatlayer;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.function.DoubleConsumer;
 
 /**
  * The SeatLayer client.
@@ -39,7 +40,11 @@ public final class SeatLayer {
 
     private SeatLayer(Builder builder) {
         this.http = new SeatLayerHttpClient(
-                builder.secretKey, builder.baseUrl, builder.maxRetries, builder.timeout, builder.transport);
+                builder.secretKey,
+                builder.baseUrl,
+                new Retry.Limits(builder.maxRetries, builder.timeout, builder.totalTimeout),
+                builder.transport,
+                builder.sleeper);
         this.charts = new Charts(http);
         this.channels = new Channels(http);
         this.customers = new Customers(http);
@@ -189,7 +194,9 @@ public final class SeatLayer {
         private String baseUrl = SeatLayerHttpClient.DEFAULT_BASE_URL;
         private int maxRetries = SeatLayerHttpClient.DEFAULT_MAX_RETRIES;
         private Duration timeout = SeatLayerHttpClient.DEFAULT_TIMEOUT;
+        private Duration totalTimeout;
         private SeatLayerHttpClient.Transport transport;
+        private DoubleConsumer sleeper;
 
         public Builder secretKey(String value) {
             this.secretKey = value;
@@ -201,20 +208,42 @@ public final class SeatLayer {
             return this;
         }
 
-        /** Total attempts, not extra attempts. Default 3. */
+        /** The most times one call is sent, the first time included. Default 5. */
         public Builder maxRetries(int value) {
             this.maxRetries = value;
             return this;
         }
 
-        /** Per-attempt timeout. Default 30 seconds. */
+        /** The time limit of one try. Default 30 seconds. */
         public Builder timeout(Duration value) {
-            this.timeout = value;
+            this.timeout = moreThanNothing(value);
             return this;
+        }
+
+        /**
+         * The time limit of the whole call, with every try and every wait. Default 60 seconds,
+         * or the limit of one try when you made that longer.
+         */
+        public Builder totalTimeout(Duration value) {
+            this.totalTimeout = moreThanNothing(value);
+            return this;
+        }
+
+        private static Duration moreThanNothing(Duration value) {
+            if (value.isZero() || value.isNegative()) {
+                throw new IllegalArgumentException("A time limit must be more than zero: " + value);
+            }
+            return value;
         }
 
         Builder transport(SeatLayerHttpClient.Transport value) {
             this.transport = value;
+            return this;
+        }
+
+        /** Called with the seconds to wait before a next try, in place of sleeping. */
+        Builder sleeper(DoubleConsumer value) {
+            this.sleeper = value;
             return this;
         }
 

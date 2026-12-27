@@ -44,10 +44,11 @@ final class GuestsPricesOperationsTest {
         Deque<SeatLayerHttpClient.Response> queue = new ArrayDeque<>(List.of(responses));
         return SeatLayer.builder()
                 .secretKey("sk_test_abc")
-                .transport((method, url, headers, requestBody) -> {
+                .transport((method, url, headers, requestBody, limit) -> {
                     calls.add(new Call(method, url, Map.copyOf(headers), requestBody));
                     return queue.remove();
                 })
+                .sleeper(seconds -> { })
                 .build();
     }
 
@@ -177,6 +178,7 @@ final class GuestsPricesOperationsTest {
                         "{\"qty\":3,\"releaseAt\":1798848000000,\"blockRef\":\"offer-1\","
                                 + "\"categoryKey\":\"stalls\",\"zoneId\":\"zone-1\","
                                 + "\"nearLabels\":[\"A-1\"],\"preferAisle\":true,"
+                                + "\"accessibility\":[\"step-free\"],"
                                 + "\"channelIds\":[\"ch_1\"],\"ignoreChannelRestrictions\":true,"
                                 + "\"reason\":\"Reseat\"}",
                         null),
@@ -475,12 +477,14 @@ final class GuestsPricesOperationsTest {
                 new Case("holdBestAvailable",
                         (sdk, body) -> sdk.inventory().holdBestAvailable("ev_1", body, null),
                         "POST /v1/events/ev_1/best-available",
-                        "{\"qty\":2,\"nearLabels\":[\"A-1\"],\"preferAisle\":true}",
+                        "{\"qty\":2,\"nearLabels\":[\"A-1\"],\"preferAisle\":true,"
+                                + "\"accessibility\":[\"wheelchair\"]}",
                         null),
                 new Case("bookBestAvailable",
                         (sdk, body) -> sdk.inventory().bookBestAvailable("ev_1", body, null),
                         "POST /v1/events/ev_1/best-available-book",
-                        "{\"qty\":2,\"bookingRef\":\"order-1\",\"nearLabels\":[\"A-1\"],\"preferAisle\":true}",
+                        "{\"qty\":2,\"bookingRef\":\"order-1\",\"nearLabels\":[\"A-1\"],\"preferAisle\":true,"
+                                + "\"accessibility\":[\"wheelchair\"]}",
                         null),
                 new Case("bookObjects",
                         (sdk, body) -> sdk.inventory().book("ev_1", body),
@@ -543,7 +547,7 @@ final class GuestsPricesOperationsTest {
                         "POST /v1/seasons/se_1/buyer-access-sessions",
                         "{\"allowedOrigin\":\"https://app.example\",\"includePublic\":true,"
                                 + "\"planActivationId\":\"pa_1\",\"purpose\":\"rehearsal\","
-                                + "\"buyerEmail\":\"sarah@example.com\",\"buyerName\":null}",
+                                + "\"buyerEmail\":\"sarah@example.com\",\"buyerName\":null,\"channelIds\":[\"chn_1\"]}",
                         null),
                 new Case("createSeasonAmendment",
                         (sdk, body) -> sdk.seasons().createSeasonAmendment("se_1", body, "amend-1"),
@@ -617,7 +621,13 @@ final class GuestsPricesOperationsTest {
         assertEquals(
                 ordered(want.request()),
                 ordered(sent.method() + " " + sent.url().substring(BASE.length())));
-        assertEquals(body, sent.body() == null ? null : Json.read(sent.body()));
+        Map<String, Object> sentBody =
+                sent.body() == null ? null : new HashMap<>((Map<String, Object>) Json.read(sent.body()));
+        if (sentBody != null) {
+            // A hold's own key is another one in every call.
+            sentBody.remove("idempotencyKey");
+        }
+        assertEquals(body, sentBody);
         assertEquals(want.key(), sent.headers().get("Idempotency-Key"));
     }
 

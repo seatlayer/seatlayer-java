@@ -3,6 +3,8 @@ package io.seatlayer;
 import static io.seatlayer.SeatLayerHttpClient.body;
 import static io.seatlayer.SeatLayerHttpClient.encode;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -251,7 +253,9 @@ public final class Seasons {
      *     optionally {@code expiresInSeconds}, {@code maxQuantity}, {@code buyerRef},
      *     {@code planActivationId} (picks the package when more than one is published),
      *     {@code purpose} ({@code sale}, the default, or {@code rehearsal} to try the sale before it
-     *     opens), and {@code buyerEmail} and {@code buyerName} (prefill SeatLayer checkout)
+     *     opens), {@code buyerEmail} and {@code buyerName} (prefill SeatLayer checkout), and
+     *     {@code channelIds} (the Season channels this buyer may take seats from, up to 20, each with
+     *     {@code accessIntent} {@code server}; {@code includePublic} may be false only beside it)
      * @return the decoded response
      */
     public Map<String, Object> createSeasonBuyerAccessSession(
@@ -278,17 +282,43 @@ public final class Seasons {
         return http.get(path(seasonKey, "/holds/" + encode(operationId)));
     }
 
+    /**
+     * Books a held season seat after your payment.
+     *
+     * <p>{@code bookActionId} names the booking, so the SDK sends it again after a lost answer: it
+     * is made once.
+     *
+     * @param seasonKey the Season key
+     * @param operationId the hold operation id
+     * @param bookActionId your id for this booking
+     * @param bookingRef your order reference
+     * @return the decoded response
+     */
     public Map<String, Object> bookSeasonHold(
             String seasonKey, String operationId, String bookActionId, String bookingRef) {
-        return http.post(
+        return http.postSafeToRepeat(
                 path(seasonKey, "/holds/" + encode(operationId) + "/book"),
-                body("bookActionId", bookActionId, "bookingRef", bookingRef));
+                body("bookActionId", bookActionId, "bookingRef", bookingRef),
+                null).body();
     }
 
     public Map<String, Object> retrieveSeasonBooking(String seasonKey, String actionId) {
         return http.get(path(seasonKey, "/bookings/" + encode(actionId)));
     }
 
+    /**
+     * Cancels a season booking.
+     *
+     * <p>{@code cancelActionId} names the cancel, so the SDK sends it again after a lost answer.
+     *
+     * @param seasonKey the Season key
+     * @param actionId the booking's action id
+     * @param cancelActionId your id for this cancel
+     * @param bookingRef the booking's order reference
+     * @param planActivationId the published plan the booking belongs to
+     * @param rightDisposition {@code preserve} or {@code release}
+     * @return the decoded response
+     */
     public Map<String, Object> cancelSeasonBooking(
             String seasonKey,
             String actionId,
@@ -296,13 +326,14 @@ public final class Seasons {
             String bookingRef,
             String planActivationId,
             String rightDisposition) {
-        return http.post(
+        return http.postSafeToRepeat(
                 path(seasonKey, "/bookings/" + encode(actionId) + "/cancel"),
                 body(
                         "cancelActionId", cancelActionId,
                         "bookingRef", bookingRef,
                         "planActivationId", planActivationId,
-                        "rightDisposition", rightDisposition));
+                        "rightDisposition", rightDisposition),
+                null).body();
     }
 
     public Map<String, Object> validateSeasonBuyerRehearsal(String seasonKey) {
@@ -411,6 +442,20 @@ public final class Seasons {
         return http.get(path(seasonKey, "/renewal-offers/" + encode(offerId) + "/inspect"));
     }
 
+    /**
+     * Renews after your own payment.
+     *
+     * <p>{@code commitActionId} names the renewal, so the SDK sends it again after a lost answer: it
+     * is made once.
+     *
+     * @param seasonKey the Season key
+     * @param offerId the renewal offer id
+     * @param commitActionId your id for this renewal
+     * @param orderRef your order id
+     * @param bookingRef your booking reference
+     * @param planActivationId the published plan of the new season
+     * @return the decoded response
+     */
     public Map<String, Object> commitSeasonRenewalOffer(
             String seasonKey,
             String offerId,
@@ -418,13 +463,14 @@ public final class Seasons {
             String orderRef,
             String bookingRef,
             String planActivationId) {
-        return http.post(
+        return http.postSafeToRepeat(
                 path(seasonKey, "/renewal-offers/" + encode(offerId) + "/commit"),
                 body(
                         "commitActionId", commitActionId,
                         "orderRef", orderRef,
                         "bookingRef", bookingRef,
-                        "planActivationId", planActivationId));
+                        "planActivationId", planActivationId),
+                null).body();
     }
 
     /**
@@ -754,6 +800,196 @@ public final class Seasons {
     }
 
     /**
+     * Lists the floor plan's standing areas and which of them the Season sells.
+     *
+     * @param seasonKey the Season key
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonStandingAreas(String seasonKey) {
+        return http.get(path(seasonKey, "/standing-areas"));
+    }
+
+    /**
+     * Chooses the standing areas a Season sells. An area left out stops selling for the Season;
+     * places already sold stay sold.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param seasonKey the Season key
+     * @param params the request body: {@code areas}, each with its {@code areaId} and an optional
+     *     {@code maxPlaces}, the most places the Season may sell there
+     * @param idempotencyKey a stable key, or {@code null} to generate one
+     * @return the decoded response
+     */
+    public Map<String, Object> replaceSeasonStandingAreas(
+            String seasonKey, Map<String, Object> params, String idempotencyKey) {
+        return http.mutationWithHeaderReplay(
+                "PUT", path(seasonKey, "/standing-areas"), params, idempotencyKey);
+    }
+
+    /**
+     * Lists the floor plan's whole tables by category and which of them the Season sells.
+     *
+     * @param seasonKey the Season key
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonTables(String seasonKey) {
+        return http.get(path(seasonKey, "/tables"));
+    }
+
+    /**
+     * Chooses the categories whose whole tables a Season sells. An empty list keeps every whole
+     * table for single tickets.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param seasonKey the Season key
+     * @param params the request body: {@code categoryKeys}
+     * @param idempotencyKey a stable key, or {@code null} to generate one
+     * @return the decoded response
+     */
+    public Map<String, Object> replaceSeasonTables(
+            String seasonKey, Map<String, Object> params, String idempotencyKey) {
+        return http.mutationWithHeaderReplay("PUT", path(seasonKey, "/tables"), params, idempotencyKey);
+    }
+
+    /**
+     * Lists the Season's sales channels, with what each keeps, sold and earned.
+     *
+     * @param seasonKey the Season key
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonChannels(String seasonKey) {
+        return http.get(path(seasonKey, "/channels"));
+    }
+
+    /**
+     * Creates a Season sales channel: the same seats kept on every date.
+     *
+     * <p>Header replay: the same idempotency key is reused on every retry.
+     *
+     * @param seasonKey the Season key
+     * @param params the request body: {@code name}, and optionally {@code accessIntent} ({@code
+     *     hosted_link}, {@code internal}, {@code server} or {@code none}) and {@code releaseAt} (when
+     *     its free seats go back to Public sale, in epoch milliseconds)
+     * @param idempotencyKey a stable key, or {@code null} to generate one
+     * @return the decoded response
+     */
+    public Map<String, Object> createSeasonChannel(
+            String seasonKey, Map<String, Object> params, String idempotencyKey) {
+        return http.mutationWithHeaderReplay("POST", path(seasonKey, "/channels"), params, idempotencyKey);
+    }
+
+    /**
+     * Changes a Season channel. A null {@code releaseAt} keeps its seats until you give them back.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @param params the fields to change: {@code name}, {@code accessIntent}, {@code releaseAt}
+     * @return the decoded response
+     */
+    public Map<String, Object> updateSeasonChannel(
+            String seasonKey, String channelId, Map<String, Object> params) {
+        return http.patch(channelPath(seasonKey, channelId, ""), params);
+    }
+
+    /**
+     * Lists the seat labels of each channel. Seats on Public sale are not in it.
+     *
+     * @param seasonKey the Season key
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonChannelSeats(String seasonKey) {
+        return http.get(path(seasonKey, "/channels/seats"));
+    }
+
+    /**
+     * Gives seats to a channel on every date, up to 5,000 a call. {@code refused} in the answer names
+     * each seat that stayed where it was.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel that gets the seats, or {@code null} for Public sale
+     * @param labels the seat labels
+     * @return the decoded response
+     */
+    public Map<String, Object> updateSeasonChannelAssignments(
+            String seasonKey, String channelId, List<String> labels) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("channelId", channelId);
+        body.put("labels", labels);
+        return http.post(path(seasonKey, "/channels/assignments"), body);
+    }
+
+    /**
+     * Gives a channel's free seats back to Public sale on every date now. The channel stays.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @return the decoded response
+     */
+    public Map<String, Object> giveBackSeasonChannelSeats(String seasonKey, String channelId) {
+        return http.post(channelPath(seasonKey, channelId, "/give-back"));
+    }
+
+    /**
+     * Ends a channel: its private links stop at once and its free seats go back to Public sale.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @return the decoded response
+     */
+    public Map<String, Object> archiveSeasonChannel(String seasonKey, String channelId) {
+        return http.post(channelPath(seasonKey, channelId, "/archive"));
+    }
+
+    /**
+     * Creates a private link that sells the channel's seats. The {@code url} appears once: store it at
+     * once. This call is sent once.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @param params the request body, which may be empty: {@code label}, {@code includePublic}, {@code
+     *     expiresAt}, {@code maxRedemptions}, {@code maxQuantity}, {@code sessionTtlSeconds}, {@code
+     *     reason}
+     * @return the decoded response
+     */
+    public Map<String, Object> createSeasonAccessLink(
+            String seasonKey, String channelId, Map<String, Object> params) {
+        return http.post(channelPath(seasonKey, channelId, "/access-links"), params);
+    }
+
+    /**
+     * Lists a channel's private links. Never the address itself.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @return the decoded response
+     */
+    public Map<String, Object> listSeasonAccessLinks(String seasonKey, String channelId) {
+        return http.get(channelPath(seasonKey, channelId, "/access-links"));
+    }
+
+    /**
+     * Turns a private link off.
+     *
+     * @param seasonKey the Season key
+     * @param channelId the channel id
+     * @param linkId the link id
+     * @param endActiveSessions true also ends the visits of buyers who opened it before
+     * @return the decoded response
+     */
+    public Map<String, Object> revokeSeasonAccessLink(
+            String seasonKey, String channelId, String linkId, boolean endActiveSessions) {
+        return http.delete(
+                channelPath(seasonKey, channelId, "/access-links/" + encode(linkId)),
+                body("endActiveSessions", endActiveSessions ? "1" : null));
+    }
+
+    private static String channelPath(String seasonKey, String channelId, String suffix) {
+        return path(seasonKey, "/channels/" + encode(channelId) + suffix);
+    }
+
+    /**
      * Lists every package price table for the Season. Each price carries its
      * {@code priceTypeKey} and {@code priceTypeLabel}.
      *
@@ -997,7 +1233,7 @@ public final class Seasons {
     /**
      * Emails a Season order's tickets again, to the address on the order.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param seasonKey the Season key
      * @param orderId the order id
@@ -1010,7 +1246,7 @@ public final class Seasons {
     /**
      * Emails a Season order's tickets again.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param seasonKey the Season key
      * @param orderId the order id
@@ -1049,7 +1285,7 @@ public final class Seasons {
     /**
      * Makes a new renewal link for one holder; the old link stops working.
      *
-     * <p>Single attempt, never retried automatically: the new link is shown once.
+     * <p>Single attempt: the new link is shown once.
      *
      * @param seasonKey the Season key
      * @param offerId the renewal offer id
@@ -1104,7 +1340,7 @@ public final class Seasons {
     /**
      * Sends one holder a new renewal invitation.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param seasonKey the Season key
      * @param offerId the renewal offer id

@@ -39,7 +39,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           java-version: "17"
-          distribution: temurin
+          distribution: corretto
           cache: maven
           # Writes ~/.m2/settings.xml with <server><id>central</id>, matching
           # <publishingServerId>central</publishingServerId> in pom.xml. These

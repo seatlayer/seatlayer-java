@@ -3,8 +3,11 @@ package io.seatlayer;
 import static io.seatlayer.SeatLayerHttpClient.body;
 import static io.seatlayer.SeatLayerHttpClient.encode;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Holds, booking, blocking, availability.
@@ -31,17 +34,50 @@ public final class Inventory {
         return "/v1/events/" + encode(eventKey) + suffix;
     }
 
+    /**
+     * Every hold carries a key of its own in the body, so a repeat of a try that already held the
+     * objects answers with that hold. A hold that replaces another one goes out once: the API
+     * cannot recognise its repeat, because the first one ended the old hold.
+     */
+    private Map<String, Object> sendHold(String path, Map<String, Object> request, String idempotencyKey) {
+        if (request.get("replaceHoldId") != null) {
+            return http.post(path, request, idempotencyKey);
+        }
+        Map<String, Object> keyed = new LinkedHashMap<>(request);
+        keyed.putIfAbsent("idempotencyKey", UUID.randomUUID().toString());
+        return http.postSafeToRepeat(path, keyed, idempotencyKey).body();
+    }
+
+    /**
+     * A booking is made once per booking reference, however often it arrives. When a try before
+     * this answer already made it, {@code booked} still names its objects.
+     */
+    private Map<String, Object> sendBooking(String path, Map<String, Object> request, String idempotencyKey) {
+        SeatLayerHttpClient.Answer answer = http.postSafeToRepeat(path, request, idempotencyKey);
+        if (!answer.isRepeated() || !(answer.body().get("alreadyBooked") instanceof List<?> alreadyBooked)) {
+            return answer.body();
+        }
+        List<Object> booked = new ArrayList<>();
+        if (answer.body().get("booked") instanceof List<?> now) {
+            booked.addAll(now);
+        }
+        booked.addAll(alreadyBooked);
+        Map<String, Object> result = new LinkedHashMap<>(answer.body());
+        result.put("booked", booked);
+        return result;
+    }
+
     public Map<String, Object> hold(String eventKey, List<String> labels) {
-        return http.post(path(eventKey, "/hold"), body("labels", labels));
+        return sendHold(path(eventKey, "/hold"), body("labels", labels), null);
     }
 
     /** Full hold request, including selections and replacement-hold semantics. */
     public Map<String, Object> hold(String eventKey, Map<String, Object> request) {
-        return http.post(path(eventKey, "/hold"), request);
+        return sendHold(path(eventKey, "/hold"), request, null);
     }
 
     public Map<String, Object> hold(String eventKey, List<String> labels, Long ttlMs, String idempotencyKey) {
-        return http.post(path(eventKey, "/hold"), body("labels", labels, "ttlMs", ttlMs), idempotencyKey);
+        return sendHold(path(eventKey, "/hold"), body("labels", labels, "ttlMs", ttlMs), idempotencyKey);
     }
 
     public Map<String, Object> hold(
@@ -52,7 +88,7 @@ public final class Inventory {
             List<String> channelIds,
             Boolean ignoreChannelRestrictions,
             String reason) {
-        return http.post(
+        return sendHold(
                 path(eventKey, "/hold"),
                 body(
                         "labels", labels,
@@ -71,12 +107,12 @@ public final class Inventory {
      * not rejected.
      */
     public Map<String, Object> holdBestAvailable(String eventKey, int qty) {
-        return http.post(path(eventKey, "/best-available"), body("qty", qty));
+        return sendHold(path(eventKey, "/best-available"), body("qty", qty), null);
     }
 
     public Map<String, Object> holdBestAvailable(
             String eventKey, int qty, String categoryKey, String zoneId, Long ttlMs, String idempotencyKey) {
-        return http.post(
+        return sendHold(
                 path(eventKey, "/best-available"),
                 body("qty", qty, "categoryKey", categoryKey, "zoneId", zoneId, "ttlMs", ttlMs),
                 idempotencyKey);
@@ -92,7 +128,7 @@ public final class Inventory {
             List<String> channelIds,
             Boolean ignoreChannelRestrictions,
             String reason) {
-        return http.post(
+        return sendHold(
                 path(eventKey, "/best-available"),
                 body(
                         "qty", qty,
@@ -108,19 +144,18 @@ public final class Inventory {
     /**
      * Picks and holds with the full request.
      *
-     * <p>Single attempt, never retried automatically.
-     *
      * @param eventKey the event key
      * @param request the request body: {@code qty}, and optionally {@code categoryKey},
      *     {@code zoneId}, {@code nearLabels} (picks objects close to these ones: 1 to 10 labels),
-     *     {@code preferAisle} (starts from the aisle), {@code ttlMs}, {@code channelIds},
+     *     {@code preferAisle} (starts from the aisle), {@code accessibility} (only objects with at
+     *     least one of these needs, such as {@code wheelchair}), {@code ttlMs}, {@code channelIds},
      *     {@code ignoreChannelRestrictions} and {@code reason}
      * @param idempotencyKey a caller key forwarded to the API, or {@code null}
      * @return the decoded response
      */
     public Map<String, Object> holdBestAvailable(
             String eventKey, Map<String, Object> request, String idempotencyKey) {
-        return http.post(path(eventKey, "/best-available"), request, idempotencyKey);
+        return sendHold(path(eventKey, "/best-available"), request, idempotencyKey);
     }
 
     /**
@@ -168,12 +203,13 @@ public final class Inventory {
     /**
      * Picks and books with the full request.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param request the request body: {@code qty} and {@code bookingRef}, and optionally
      *     {@code categoryKey}, {@code zoneId}, {@code nearLabels} (picks objects close to these ones:
-     *     1 to 10 labels), {@code preferAisle} (starts from the aisle), {@code channelIds},
+     *     1 to 10 labels), {@code preferAisle} (starts from the aisle), {@code accessibility} (only
+     *     objects with at least one of these needs, such as {@code wheelchair}), {@code channelIds},
      *     {@code ignoreChannelRestrictions} and {@code reason}
      * @param idempotencyKey a caller key forwarded to the API, or {@code null}
      * @return the decoded response
@@ -222,12 +258,19 @@ public final class Inventory {
         return http.get(path(eventKey, "/holds/" + encode(holdId)));
     }
 
+    /**
+     * Free held objects before the TTL expires.
+     *
+     * <p>Releasing the same hold again changes nothing. After a try whose answer got lost,
+     * {@code released} can be empty.
+     */
     public Map<String, Object> release(String eventKey, List<String> labels, String holdId) {
-        return http.post(path(eventKey, "/release"), body("labels", labels, "holdId", holdId));
+        return http.postSafeToRepeat(path(eventKey, "/release"), body("labels", labels, "holdId", holdId), null)
+                .body();
     }
 
     public Map<String, Object> book(String eventKey, String holdId, String bookingRef) {
-        return http.post(path(eventKey, "/book"), body("holdId", holdId, "bookingRef", bookingRef(bookingRef)));
+        return sendBooking(path(eventKey, "/book"), body("holdId", holdId, "bookingRef", bookingRef(bookingRef)), null);
     }
 
     /**
@@ -236,11 +279,11 @@ public final class Inventory {
      * {@code holdId}.
      */
     public Map<String, Object> book(String eventKey, Map<String, Object> request) {
-        return http.post(path(eventKey, "/book"), withBookingRef(request));
+        return sendBooking(path(eventKey, "/book"), withBookingRef(request), null);
     }
 
     private static Map<String, Object> withBookingRef(Map<String, Object> request) {
-        Map<String, Object> normalized = new java.util.LinkedHashMap<>(request);
+        Map<String, Object> normalized = new LinkedHashMap<>(request);
         normalized.put("bookingRef", bookingRef((String) request.get("bookingRef")));
         return normalized;
     }
@@ -253,7 +296,7 @@ public final class Inventory {
             Boolean ignoreChannelRestrictions,
             String reason,
             String idempotencyKey) {
-        return http.post(
+        return sendBooking(
                 path(eventKey, "/book"),
                 body(
                         "holdId", holdId,
@@ -265,7 +308,7 @@ public final class Inventory {
     }
 
     public Map<String, Object> bookLabels(String eventKey, List<String> labels, String bookingRef) {
-        return http.post(path(eventKey, "/book"), body("labels", labels, "bookingRef", bookingRef(bookingRef)));
+        return sendBooking(path(eventKey, "/book"), body("labels", labels, "bookingRef", bookingRef(bookingRef)), null);
     }
 
     public Map<String, Object> bookLabels(
@@ -276,7 +319,7 @@ public final class Inventory {
             Boolean ignoreChannelRestrictions,
             String reason,
             String idempotencyKey) {
-        return http.post(
+        return sendBooking(
                 path(eventKey, "/book"),
                 body(
                         "labels", labels,
@@ -288,8 +331,8 @@ public final class Inventory {
     }
 
     public Map<String, Object> boxOfficeBook(String eventKey, List<String> labels, String bookingRef) {
-        return http.post(
-                path(eventKey, "/box-book"), body("labels", labels, "bookingRef", bookingRef(bookingRef)));
+        return sendBooking(
+                path(eventKey, "/box-book"), body("labels", labels, "bookingRef", bookingRef(bookingRef)), null);
     }
 
     /** Reverse a booking. Requires a key with cancel authority. */
@@ -337,12 +380,14 @@ public final class Inventory {
      * <p>Times are epoch milliseconds. Send the same {@code blockRef} with the labels to book these
      * seats later.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param params the request body: {@code qty}, {@code releaseAt} and {@code blockRef}, and
      *     optionally {@code categoryKey}, {@code zoneId}, {@code nearLabels}, {@code preferAisle},
-     *     {@code channelIds}, {@code ignoreChannelRestrictions} and {@code reason}
+     *     {@code accessibility} (only objects with at least one of these needs, such as
+     *     {@code wheelchair}), {@code channelIds}, {@code ignoreChannelRestrictions} and
+     *     {@code reason}
      * @return the decoded response
      */
     public Map<String, Object> blockBestAvailable(String eventKey, Map<String, Object> params) {
@@ -386,7 +431,7 @@ public final class Inventory {
     /**
      * Puts booked objects up for resale.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param params the request body: {@code objects}, and optionally {@code listingId}
@@ -399,7 +444,7 @@ public final class Inventory {
     /**
      * Takes objects off the resale market.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param objects object labels: 1 to 500

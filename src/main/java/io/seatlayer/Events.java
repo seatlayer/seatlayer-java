@@ -126,7 +126,7 @@ public final class Events {
      * Changes an event. Only the fields you give change; {@code null}, in a map that allows null
      * values, clears one that can be empty.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param fields any of {@code name}, {@code description}, {@code startsAt}, {@code endsAt},
@@ -197,7 +197,7 @@ public final class Events {
      *
      * <p>Buyer sales stay paused until you open them again.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @return the decoded response
@@ -209,7 +209,7 @@ public final class Events {
     /**
      * Ends an event: no more sales anywhere, the box office included.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @return the decoded response
@@ -349,7 +349,7 @@ public final class Events {
     /**
      * Replaces the event's payment gateway, sending no request body.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @return the decoded response
@@ -361,7 +361,7 @@ public final class Events {
     /**
      * Assigns one of the organization's connected payment gateways to the event.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param params the optional request body ({@code connectionId}, {@code provider}), or
@@ -385,7 +385,7 @@ public final class Events {
     /**
      * Records a test order as the event's sales preflight.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param params the request body: {@code orderId}
@@ -425,7 +425,7 @@ public final class Events {
     /**
      * Sets or clears the event's booking fee.
      *
-     * <p>Single attempt, never retried automatically. To clear the fee, send
+     * <p>Single attempt. To clear the fee, send
      * {@code bookingFeeMinor} as {@code null} in a map that allows null values.
      *
      * <p>A {@code bookingFeeRule} makes the fee depend on the price or the ticket type, with
@@ -456,7 +456,7 @@ public final class Events {
     /**
      * Creates a discount code for the event.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param params the request body: {@code code} and {@code kind} ({@code percent} or
@@ -473,7 +473,7 @@ public final class Events {
     /**
      * Changes or pauses a discount code.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param codeId the discount code id
@@ -505,7 +505,7 @@ public final class Events {
     /**
      * Deletes a discount code nobody has used. The API answers 204 No Content.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param codeId the discount code id
@@ -532,7 +532,7 @@ public final class Events {
      * <p>Each of {@code categories} takes {@code key}, and optionally {@code price} and
      * {@code tiers}.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param params the request body: {@code expectedRevision} and {@code categories}
@@ -559,7 +559,7 @@ public final class Events {
      *
      * <p>Each of {@code set} takes {@code labels}, and optionally {@code price} and {@code tiers}.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param params the request body: {@code expectedRevision}, and optionally {@code set} and
@@ -573,7 +573,7 @@ public final class Events {
     /**
      * Clears every seat's own price.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param expectedRevision revision from the latest price read
@@ -604,7 +604,7 @@ public final class Events {
      * {@code id}, {@code percent}, {@code amountMinor}, {@code ticketTypes}, {@code startsAt} and
      * {@code endsAt}.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param groupDiscounts every group discount of the event: up to 10
@@ -634,7 +634,7 @@ public final class Events {
      * a group pays for every seat at once. {@code Map.of} takes no null values; use a
      * {@code HashMap} for them.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param params the request body: any of {@code enabled}, {@code minSeats}, {@code maxSeats},
@@ -659,7 +659,7 @@ public final class Events {
     /**
      * Emails a group's leader a new link and ends the old one.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param groupId the group id

@@ -261,7 +261,7 @@ public final class Orders {
     /**
      * Emails an event order's tickets again, to the address on the order.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param orderId the order id
@@ -274,7 +274,7 @@ public final class Orders {
     /**
      * Emails an event order's tickets again.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param eventKey the event key
      * @param orderId the order id

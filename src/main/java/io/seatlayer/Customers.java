@@ -19,7 +19,7 @@ public final class Customers {
      * <p>Send only an email address your own site has confirmed. The link works once, for 60
      * seconds.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param params the request body: {@code email}, and optionally {@code name}, {@code memberId},
      *     {@code returnPath} and {@code host}
@@ -34,7 +34,7 @@ public final class Customers {
      *
      * <p>Name the customer by {@code memberId} or by {@code email}.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param params the request body: any of {@code memberId} and {@code email}
      * @return the decoded response

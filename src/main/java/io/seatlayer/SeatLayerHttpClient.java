@@ -1,9 +1,12 @@
 package io.seatlayer;
 
+import io.seatlayer.Retry.Repeat;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -12,7 +15,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.DoubleConsumer;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 
@@ -27,29 +34,31 @@ import java.util.zip.GZIPInputStream;
 final class SeatLayerHttpClient {
 
     /** This package's version, sent in the User-Agent. A test keeps it equal to pom.xml. */
-    static final String VERSION = "0.11.0";
+    static final String VERSION = "1.0.0";
 
     static final String DEFAULT_BASE_URL = "https://api.seatlayer.io";
-    static final int DEFAULT_MAX_RETRIES = 3;
+    static final int DEFAULT_MAX_RETRIES = 5;
     static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(30);
 
     /**
-     * The longest Retry-After the client sleeps through on its own, in seconds. A rate-limit
-     * window rolls over within a minute. A longer wait goes back to the caller as the
-     * exception, which carries the number, instead of blocking a request handler for it.
+     * Reaching the API takes a moment or does not work. Given up early, a try leaves time for
+     * the next one, which is safe for every call: nothing was sent.
      */
-    private static final double MAX_RATE_LIMIT_WAIT = 60;
-    private static final double MAX_UNAVAILABLE_WAIT = 10;
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
 
     /** The API's own charset for Idempotency-Key. */
     private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
 
     /** Injectable so tests can run without a network. */
     interface Transport {
-        Response send(String method, String url, Map<String, String> headers, String body);
+        Response send(String method, String url, Map<String, String> headers, String body, Duration limit);
     }
 
     record Response(int status, String body, Map<String, String> headers) {
+    }
+
+    /** A decoded answer, and whether the call was sent more than once to get it. */
+    record Answer(Map<String, Object> body, boolean isRepeated) {
     }
 
     private record BinaryBody(byte[] bytes, String contentType) {
@@ -57,13 +66,13 @@ final class SeatLayerHttpClient {
 
     private final String secretKey;
     private final String baseUrl;
-    private final int maxRetries;
-    private final Duration timeout;
+    private final Retry.Limits limits;
     private final Transport transport;
+    private final DoubleConsumer sleeper;
     private final String mode;
 
     SeatLayerHttpClient(
-            String secretKey, String baseUrl, int maxRetries, Duration timeout, Transport transport) {
+            String secretKey, String baseUrl, Retry.Limits limits, Transport transport, DoubleConsumer sleeper) {
         if (secretKey == null || secretKey.isBlank()) {
             throw new IllegalArgumentException("A SeatLayer secret key is required.");
         }
@@ -79,9 +88,9 @@ final class SeatLayerHttpClient {
 
         this.secretKey = secretKey;
         this.baseUrl = baseUrl.replaceAll("/+$", "");
-        this.maxRetries = maxRetries;
-        this.timeout = timeout;
-        this.transport = transport != null ? transport : new JdkTransport(timeout);
+        this.limits = limits;
+        this.transport = transport != null ? transport : new JdkTransport(limits.timeout());
+        this.sleeper = sleeper != null ? sleeper : SeatLayerHttpClient::sleep;
         this.mode = secretKey.startsWith("sk_test_")
                 ? "test"
                 : secretKey.startsWith("sk_live_") ? "live" : "unknown";
@@ -109,7 +118,7 @@ final class SeatLayerHttpClient {
             String path,
             Map<String, Object> query,
             Map<String, Object> body) {
-        return performRequest(method, path, query, body, false, null);
+        return performRequest(method, path, query, body, Repeat.ONCE, null);
     }
 
     private Map<String, Object> performRequest(
@@ -117,16 +126,28 @@ final class SeatLayerHttpClient {
             String path,
             Map<String, Object> query,
             Object body,
-            boolean headerReplay,
+            Repeat repeat,
             String idempotencyKey) {
-        Response response =
-                exchange(method, path, query, body, headerReplay, idempotencyKey, "application/json");
+        return exchangeJson(method, path, query, body, repeat, idempotencyKey).body();
+    }
+
+    private Answer exchangeJson(
+            String method,
+            String path,
+            Map<String, Object> query,
+            Object body,
+            Repeat repeat,
+            String idempotencyKey) {
+        RawAnswer answer = exchange(method, path, query, body, repeat, idempotencyKey, "application/json");
+        Response response = answer.response();
         if (response.status() == 204 || response.body() == null || response.body().isBlank()) {
-            return Map.of();
+            return new Answer(Map.of(), answer.isRepeated());
         }
         try {
             Object decoded = Json.read(response.body());
-            return decoded instanceof Map<?, ?> ? Json.readObject(response.body()) : Map.of("data", decoded);
+            return new Answer(
+                    decoded instanceof Map<?, ?> ? Json.readObject(response.body()) : Map.of("data", decoded),
+                    answer.isRepeated());
         } catch (Json.JsonException notJson) {
             throw new SeatLayerConnectionException(
                     method + " " + path + " answered " + response.status()
@@ -135,13 +156,16 @@ final class SeatLayerHttpClient {
         }
     }
 
+    private record RawAnswer(Response response, boolean isRepeated) {
+    }
+
     /** Sends with auth, idempotency and retry, and returns the 2xx response undecoded. */
-    private Response exchange(
+    private RawAnswer exchange(
             String method,
             String path,
             Map<String, Object> query,
             Object body,
-            boolean headerReplay,
+            Repeat kind,
             String idempotencyKey,
             String accept) {
 
@@ -175,97 +199,112 @@ final class SeatLayerHttpClient {
         }
 
         boolean read = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
-        if (!read && (headerReplay || idempotencyKey != null)) {
+        Repeat repeat = read ? Repeat.READ : kind;
+        String replayKey = null;
+        if (!read && (repeat == Repeat.HEADER_REPLAY || idempotencyKey != null)) {
             String key = idempotencyKey != null ? idempotencyKey : UUID.randomUUID().toString();
             assertValidIdempotencyKey(key);
+            // Set once before the loop, so every try carries one key.
             headers.put("Idempotency-Key", key);
+            replayKey = repeat == Repeat.HEADER_REPLAY ? key : null;
         }
 
-        int attemptLimit = read || headerReplay ? maxRetries : 1;
-        RuntimeException lastError = null;
-        for (int attempt = 0; attempt < attemptLimit; attempt++) {
-            Response response;
+        // A long download is not cut short: it is being answered.
+        Retry retry = new Retry(repeat, limits, accept.equals("application/json"));
+        while (true) {
+            RuntimeException failure;
+            Double wait;
             try {
-                response = transport.send(method, url.toString(), headers, payload);
+                Response response = transport.send(method, url.toString(), headers, payload, retry.start());
+                if (response.status() >= 200 && response.status() < 300) {
+                    return new RawAnswer(response, retry.isRepeated());
+                }
+                Map<String, Object> errorBody = errorBody(response);
+                Double retryAfter = parseRetryAfter(response.headers(), errorBody);
+                SeatLayerException error = SeatLayerException.fromResponse(
+                        response.status(),
+                        errorBody,
+                        response.headers().get("x-request-id"),
+                        retryAfter == null ? 1.0 : retryAfter);
+                error.setIdempotencyKey(replayKey);
+                failure = error;
+                wait = retry.afterApiError(error, retryAfter);
             } catch (SeatLayerConnectionException error) {
-                lastError = error;
-                if (attempt < attemptLimit - 1) {
-                    sleep(jitterSeconds(attempt));
-                    continue;
-                }
-                throw error;
+                error.setIdempotencyKey(replayKey);
+                failure = error;
+                wait = retry.afterConnectionError(neverSent(error.getCause()));
             }
-
-            if (response.status() >= 200 && response.status() < 300) {
-                return response;
+            if (wait == null || Thread.currentThread().isInterrupted()) {
+                throw failure;
             }
-
-            Map<String, Object> errorBody;
-            try {
-                errorBody = Json.readObject(response.body() == null ? "{}" : response.body());
-            } catch (RuntimeException ignored) {
-                errorBody = Map.of();
-            }
-
-            Double retryAfter = parseRetryAfter(response.headers(), errorBody);
-
-            if (isRetryableStatus(response.status()) && attempt < attemptLimit - 1) {
-                Double delay = retryDelay(response.status(), attempt, retryAfter);
-                if (delay != null) {
-                    sleep(delay);
-                    continue;
-                }
-            }
-
-            throw SeatLayerException.fromResponse(
-                    response.status(),
-                    errorBody,
-                    response.headers().get("x-request-id"),
-                    retryAfter == null ? 1.0 : retryAfter);
+            sleeper.accept(wait);
         }
+    }
 
-        throw lastError != null
-                ? lastError
-                : new SeatLayerConnectionException("Request failed with no attempts made.", null);
+    private static Map<String, Object> errorBody(Response response) {
+        try {
+            return Json.readObject(response.body() == null ? "{}" : response.body());
+        } catch (RuntimeException notJson) {
+            // A proxy or WAF can answer with HTML; that must not hide the real status.
+            return Map.of();
+        }
+    }
+
+    /**
+     * True only when the request certainly never went out: no connection was made, so no byte
+     * of it can have reached the API.
+     */
+    private static boolean neverSent(Throwable cause) {
+        return cause instanceof ConnectException || cause instanceof HttpConnectTimeoutException;
     }
 
     Map<String, Object> get(String path) {
-        return performRequest("GET", path, null, null, false, null);
+        return performRequest("GET", path, null, null, Repeat.READ, null);
     }
 
     Map<String, Object> get(String path, Map<String, Object> query) {
-        return performRequest("GET", path, query, null, false, null);
+        return performRequest("GET", path, query, null, Repeat.READ, null);
     }
 
     /** A read whose body is text, such as a CSV export, returned as sent rather than decoded. */
     String getText(String path, Map<String, Object> query) {
-        String text = exchange("GET", path, query, null, false, null, "text/csv, application/json").body();
+        String text = exchange("GET", path, query, null, Repeat.READ, null, "text/csv, application/json")
+                .response()
+                .body();
         return text == null ? "" : text;
     }
 
     Map<String, Object> post(String path) {
-        return performRequest("POST", path, null, null, false, null);
+        return performRequest("POST", path, null, null, Repeat.ONCE, null);
     }
 
     Map<String, Object> post(String path, Map<String, Object> body) {
-        return performRequest("POST", path, null, body, false, null);
+        return performRequest("POST", path, null, body, Repeat.ONCE, null);
     }
 
     Map<String, Object> post(String path, Map<String, Object> body, String idempotencyKey) {
-        return performRequest("POST", path, null, body, false, idempotencyKey);
+        return performRequest("POST", path, null, body, Repeat.ONCE, idempotencyKey);
+    }
+
+    /**
+     * For a change whose body names what it did, so sending it again changes nothing. A
+     * repeated call's answer may be about an earlier try.
+     */
+    Answer postSafeToRepeat(String path, Map<String, Object> body, String idempotencyKey) {
+        return exchangeJson("POST", path, null, body, Repeat.SAFE, idempotencyKey);
     }
 
     Map<String, Object> postWithHeaderReplay(String path) {
-        return performRequest("POST", path, null, null, true, null);
+        return performRequest("POST", path, null, null, Repeat.HEADER_REPLAY, null);
     }
 
     Map<String, Object> postWithHeaderReplay(String path, Map<String, Object> body) {
-        return performRequest("POST", path, null, body, true, null);
+        return performRequest("POST", path, null, body, Repeat.HEADER_REPLAY, null);
     }
 
     Map<String, Object> postWithHeaderReplay(
             String path, Map<String, Object> body, String idempotencyKey) {
-        return performRequest("POST", path, null, body, true, idempotencyKey);
+        return performRequest("POST", path, null, body, Repeat.HEADER_REPLAY, idempotencyKey);
     }
 
     Map<String, Object> mutationWithHeaderReplay(
@@ -279,11 +318,11 @@ final class SeatLayerHttpClient {
             Map<String, Object> query,
             Map<String, Object> body,
             String idempotencyKey) {
-        return performRequest(method, path, query, body, true, idempotencyKey);
+        return performRequest(method, path, query, body, Repeat.HEADER_REPLAY, idempotencyKey);
     }
 
     Map<String, Object> put(String path, Map<String, Object> body) {
-        return performRequest("PUT", path, null, body, false, null);
+        return performRequest("PUT", path, null, body, Repeat.ONCE, null);
     }
 
     Map<String, Object> putBinary(String path, byte[] bytes, String contentType) {
@@ -291,51 +330,23 @@ final class SeatLayerHttpClient {
                 .contains(contentType)) {
             throw new IllegalArgumentException("Unsupported poster content type: " + contentType);
         }
-        return performRequest("PUT", path, null, new BinaryBody(bytes.clone(), contentType), false, null);
+        return performRequest("PUT", path, null, new BinaryBody(bytes.clone(), contentType), Repeat.ONCE, null);
     }
 
     Map<String, Object> patch(String path, Map<String, Object> body) {
-        return performRequest("PATCH", path, null, body, false, null);
+        return performRequest("PATCH", path, null, body, Repeat.ONCE, null);
     }
 
     Map<String, Object> delete(String path) {
-        return performRequest("DELETE", path, null, null, false, null);
+        return performRequest("DELETE", path, null, null, Repeat.ONCE, null);
     }
 
     Map<String, Object> delete(String path, Map<String, Object> query) {
-        return performRequest("DELETE", path, query, null, false, null);
+        return performRequest("DELETE", path, query, null, Repeat.ONCE, null);
     }
 
     Map<String, Object> deleteWithBody(String path, Map<String, Object> body) {
-        return performRequest("DELETE", path, null, body, false, null);
-    }
-
-    /**
-     * Retry only what is safe to retry. 429 and 5xx are transient by definition; a 4xx
-     * is the API saying the request itself is wrong, and retrying it only burns
-     * rate-limit budget and delays the error the caller needs to see.
-     */
-    private static boolean isRetryableStatus(int status) {
-        return status == 429 || status == 408 || (status >= 500 && status < 600);
-    }
-
-    /**
-     * Exponential with full jitter, so a fleet of workers limited at the same moment does
-     * not retry in lockstep and re-limit itself.
-     */
-    private static double jitterSeconds(int attempt) {
-        return ThreadLocalRandom.current().nextDouble() * Math.min(8.0, 0.25 * Math.pow(2, attempt));
-    }
-
-    /**
-     * How long to wait before the next attempt, or null when the server asked for more than
-     * the client waits: an earlier attempt could not succeed.
-     */
-    static Double retryDelay(int status, int attempt, Double retryAfter) {
-        if (retryAfter == null) {
-            return status == 429 ? 1.0 : jitterSeconds(attempt);
-        }
-        return retryAfter <= (status == 429 ? MAX_RATE_LIMIT_WAIT : MAX_UNAVAILABLE_WAIT) ? retryAfter : null;
+        return performRequest("DELETE", path, null, body, Repeat.ONCE, null);
     }
 
     private static void sleep(double seconds) {
@@ -370,20 +381,47 @@ final class SeatLayerHttpClient {
     /** The default transport, over the JDK's own HTTP client. */
     private static final class JdkTransport implements Transport {
 
-        private final java.net.http.HttpClient client;
-        private final Duration timeout;
+        /**
+         * Connections idle for longer than this are not used again. Firewalls and NATs drop idle
+         * ones without a word, and the request on it would then hang until its time limit.
+         */
+        private static final long MAX_IDLE_NANOS = Duration.ofSeconds(60).toNanos();
+
+        private final Duration connectTimeout;
+        private java.net.http.HttpClient client;
+        private long lastUsed;
 
         JdkTransport(Duration timeout) {
-            this.timeout = timeout;
-            this.client = java.net.http.HttpClient.newBuilder()
-                    .connectTimeout(timeout)
-                    .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
-                    .build();
+            this.connectTimeout = timeout.compareTo(CONNECT_TIMEOUT) < 0 ? timeout : CONNECT_TIMEOUT;
+        }
+
+        /**
+         * The JDK client with its open connections. It cannot close one of them, so a new client
+         * is the only way to a new connection. Calls that still run on the old one end normally.
+         */
+        private synchronized java.net.http.HttpClient client() {
+            long now = System.nanoTime();
+            if (client == null || now - lastUsed > MAX_IDLE_NANOS) {
+                client = java.net.http.HttpClient.newBuilder()
+                        .connectTimeout(connectTimeout)
+                        .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+                        .build();
+            }
+            lastUsed = now;
+            return client;
+        }
+
+        /** After no answer in time: over HTTP/2 every later call would wait on the same dead connection. */
+        private synchronized void abandon(java.net.http.HttpClient used) {
+            if (client == used) {
+                client = null;
+            }
         }
 
         @Override
-        public Response send(String method, String url, Map<String, String> headers, String body) {
-            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url)).timeout(timeout);
+        public Response send(
+                String method, String url, Map<String, String> headers, String body, Duration limit) {
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url));
             headers.forEach(builder::header);
             // The JDK client neither asks for compression nor undoes it. Long lists need it.
             builder.header("Accept-Encoding", "gzip");
@@ -397,9 +435,12 @@ final class SeatLayerHttpClient {
             }
             builder.method(method, publisher);
 
+            // The JDK's own request limit ends when the headers arrive. This one covers the body.
+            java.net.http.HttpClient used = client();
+            CompletableFuture<HttpResponse<byte[]>> answer =
+                    used.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
             try {
-                HttpResponse<byte[]> response =
-                        client.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+                HttpResponse<byte[]> response = answer.get(limit.toMillis(), TimeUnit.MILLISECONDS);
 
                 Map<String, String> responseHeaders = new LinkedHashMap<>();
                 response.headers().map().forEach((name, values) -> {
@@ -412,10 +453,19 @@ final class SeatLayerHttpClient {
                         response.statusCode(),
                         text(response.body(), responseHeaders.get("content-encoding")),
                         responseHeaders);
-            } catch (IOException error) {
+            } catch (ExecutionException | IOException error) {
+                Throwable cause = error instanceof ExecutionException ? error.getCause() : error;
                 throw new SeatLayerConnectionException(
-                        "Request to " + method + " " + url + " failed: " + error.getMessage(), error);
+                        "Request to " + method + " " + url + " failed: " + cause.getMessage(), cause);
+            } catch (TimeoutException late) {
+                answer.cancel(true);
+                abandon(used);
+                throw new SeatLayerConnectionException(
+                        "Request to " + method + " " + url + " failed: no answer within "
+                                + limit.toMillis() / 1000.0 + " seconds.",
+                        late);
             } catch (InterruptedException interrupted) {
+                answer.cancel(true);
                 Thread.currentThread().interrupt();
                 throw new SeatLayerConnectionException("Request interrupted: " + method + " " + url, interrupted);
             }

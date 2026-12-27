@@ -1,118 +1,25 @@
 package io.seatlayer;
 
+import static io.seatlayer.SocketServer.CUT;
+import static io.seatlayer.SocketServer.WHOLE;
+import static io.seatlayer.SocketServer.ascii;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.IntFunction;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** The transport against a real socket: cut answers, waits, compression. */
 class TransportTest {
-
-    private static final byte[] WHOLE = ascii("HTTP/1.1 200 OK\r\nContent-Length: 13\r\n\r\n{\"events\":[]}");
-    private static final byte[] CUT = ascii("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"events\":");
-
-    private static byte[] ascii(String text) {
-        return text.getBytes(StandardCharsets.US_ASCII);
-    }
-
-    /** Answers request n with {@code answer(n)}; null or a cut answer drops the connection. */
-    private static final class SocketServer implements AutoCloseable {
-        private final ServerSocket listener;
-        private final IntFunction<byte[]> answer;
-        private final List<String> arrived = new ArrayList<>();
-
-        SocketServer(IntFunction<byte[]> answer) throws IOException {
-            this.answer = answer;
-            this.listener = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
-            daemon(this::accept);
-        }
-
-        SeatLayer client() {
-            return SeatLayer.builder()
-                    .secretKey("sk_test_abc")
-                    .baseUrl("http://127.0.0.1:" + listener.getLocalPort())
-                    .build();
-        }
-
-        /** {@code "<connection number> <METHOD> <path>"} for every request that arrived. */
-        synchronized List<String> arrived() {
-            return List.copyOf(arrived);
-        }
-
-        private synchronized byte[] record(String request) {
-            arrived.add(request);
-            return answer.apply(arrived.size());
-        }
-
-        private static void daemon(Runnable work) {
-            Thread thread = new Thread(work);
-            thread.setDaemon(true);
-            thread.start();
-        }
-
-        private void accept() {
-            for (int number = 1; ; number++) {
-                try {
-                    Socket connection = listener.accept();
-                    int id = number;
-                    daemon(() -> serve(connection, id));
-                } catch (IOException closed) {
-                    return;
-                }
-            }
-        }
-
-        private void serve(Socket connection, int number) {
-            try (connection;
-                    BufferedReader reader = new BufferedReader(
-                            new InputStreamReader(connection.getInputStream(), StandardCharsets.US_ASCII))) {
-                for (String line = reader.readLine(); line != null; line = reader.readLine()) {
-                    int length = 0;
-                    for (String header = reader.readLine(); !header.isEmpty(); header = reader.readLine()) {
-                        if (header.toLowerCase(java.util.Locale.ROOT).startsWith("content-length:")) {
-                            length = Integer.parseInt(header.substring(15).trim());
-                        }
-                    }
-                    for (int read = 0; read < length; read++) {
-                        reader.read();
-                    }
-                    byte[] reply = record(number + " " + line.substring(0, line.lastIndexOf(' ')));
-                    if (reply == null) {
-                        return;
-                    }
-                    connection.getOutputStream().write(reply);
-                    if (reply == CUT) {
-                        return;
-                    }
-                }
-            } catch (IOException ignored) {
-                // The client went away: the test is over.
-            }
-        }
-
-        @Override
-        public void close() throws IOException {
-            listener.close();
-        }
-    }
 
     @Test
     @DisplayName("sends a single-attempt mutation once, even on a connection the server closed")
@@ -165,17 +72,6 @@ class TransportTest {
             var error = assertThrows(SeatLayerConnectionException.class, () -> client.events().close("gala"));
             assertTrue(error.getMessage().contains("not JSON"));
         }
-    }
-
-    @Test
-    @DisplayName("waits what the server asks for, up to a limit")
-    void retryDelay() {
-        assertEquals(5.0, SeatLayerHttpClient.retryDelay(503, 0, 5.0));
-        assertNull(SeatLayerHttpClient.retryDelay(503, 0, 600.0));
-        assertEquals(60.0, SeatLayerHttpClient.retryDelay(429, 0, 60.0));
-        assertNull(SeatLayerHttpClient.retryDelay(429, 0, 3600.0));
-        assertEquals(1.0, SeatLayerHttpClient.retryDelay(429, 0, null));
-        assertTrue(SeatLayerHttpClient.retryDelay(500, 2, null) <= 1.0);
     }
 
     @Test

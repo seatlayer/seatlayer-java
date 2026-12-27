@@ -16,6 +16,6 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           java-version: ${{ matrix.java-version }}
-          distribution: temurin
+          distribution: corretto
           cache: maven
       - run: mvn -B verify

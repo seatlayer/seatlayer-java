@@ -1,5 +1,55 @@
 # Changelog
 
+## 1.0.0 (2026-12-27)
+
+- The first stable version. From here on, a 1.x update can add calls, options and answer fields,
+  but it never removes or renames one.
+- Coming from 0.11.0, your code needs no change. This version has everything the other SeatLayer
+  server SDKs got in 0.12.0 and 0.13.0. From an older version, read the notes of the versions in
+  between.
+- New: ten calls for the sales channels of a season, which keep the same seats on every date for
+  members, a sponsor or your own shop. `seasons().createSeasonChannel` makes one,
+  `seasons().updateSeasonChannelAssignments` gives it seats, and `seasons().createSeasonAccessLink`
+  makes a private link that sells them. Others list, change, give seats back, and end a channel or a
+  link.
+- New: `seasons().createSeasonBuyerAccessSession` takes `channelIds`, the season channels a buyer
+  may take seats from.
+- Stronger when the API is slow or away for a moment. A call is sent up to five times (was three),
+  about 0.5, 1, 2 and 4 seconds apart (was much closer), so an outage of a few seconds no longer
+  reaches your code.
+- The first try of a read gets 5 seconds, then a second one goes out.
+- A kept connection that dies without a word no longer blocks every later call: after a try without
+  an answer, or a minute without calls, the next one opens a new connection.
+- `inventory().hold`, `inventory().holdBestAvailable`, `inventory().book`, `inventory().bookLabels`,
+  `inventory().boxOfficeBook` and `inventory().release` are sent again after a lost answer or a 5xx.
+  A hold carries a key of its own and a booking its `bookingRef`, so nothing is held or booked
+  twice.
+- So are `seasons().bookSeasonHold`, `performanceGroups().bookHold`,
+  `seasons().commitSeasonRenewalOffer` and `seasons().cancelSeasonBooking`: your action id names
+  each of them, so it is made once.
+- Every other change is sent again when it never reached the API, and after a 429.
+- A refund, or another change with an `Idempotency-Key`, whose first try is still running now waits
+  for that answer instead of failing with `idempotency_in_progress`. An answer that says
+  `retryable: false` is no longer sent again.
+- New: `totalTimeout`, the time limit of the whole call. Default 60 seconds.
+- New: `idempotencyKey()` on `SeatLayerException` and `SeatLayerConnectionException`, to finish a
+  failed change later with the same key.
+- New: `alreadyBooked` on a booking's answer names the seats an earlier call with the same
+  `bookingRef` had booked.
+- New: `seasons().listSeasonStandingAreas` and `seasons().replaceSeasonStandingAreas` choose the
+  standing areas a season sells, and how many places in each.
+- New: `seasons().listSeasonTables` and `seasons().replaceSeasonTables` choose the categories whose
+  whole tables a season sells. A holder import row takes the guests of each table.
+- New: `sessions().createDesignerSession` takes `workspace` and `chart`: your own ids for the
+  workspace and the chart. The first call with a new id makes them. `person` says who the session is
+  for, by your own id.
+- Documentation: the request map of `inventory().holdBestAvailable`, `inventory().bookBestAvailable`
+  and `inventory().blockBestAvailable` can carry `accessibility`: only seats with at least one of
+  these accessibility needs. With `wheelchair`, the companion seat beside the space may be picked
+  too. Version 0.11.0 sends it as well.
+- When too few other seats were free and the pick holds a wheelchair space or a companion seat
+  nobody asked for, the answer has `onlyWheelchairPlacesLeft`.
+
 ## 0.11.0 (2026-12-24)
 
 - New: guest lists. `guests()` has 30 calls that put named guests on an event

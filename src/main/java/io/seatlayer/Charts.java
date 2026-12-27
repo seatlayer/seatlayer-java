@@ -131,7 +131,7 @@ public final class Charts {
      * <p>Sending the same manifest again for the same draft answers the job that is already there.
      * {@code format} is {@code csv} or {@code json}.
      *
-     * <p>Single attempt, never retried automatically.
+     * <p>Single attempt.
      *
      * @param chartId the chart id
      * @param params the request body: {@code text}, {@code format} and {@code expectedUpdatedAt}
